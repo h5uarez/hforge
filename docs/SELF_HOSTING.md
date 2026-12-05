@@ -199,3 +199,5 @@ downloaded media are untouched.
 ## Google Drive (optional)
 
 Set `GOOGLE_DRIVE_CLIENT_ID` to your public web OAuth client ID and authorize the HTTPS origin of your installation in Google Cloud. Enable the Drive API. Signed-in users can connect their Google account in Settings and turn on weekly exchange. The Azure production configuration includes its registered public client ID.
+
+For persistent Google Drive linking, configure the matching OAuth web client secret as `GOOGLE_DRIVE_CLIENT_SECRET` in the API server's private environment. Recreate the API container and reconnect once. Existing folder and plan IDs are retained.
