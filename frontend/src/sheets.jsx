@@ -1003,6 +1003,9 @@ function ExConfig({ ex, existing, onSave: commitConfig, onDelete, close, routine
     // reps, and a timed hold has none. Switching an exercise to Time therefore drops it
     // rather than carrying a flag nothing downstream can read.
     const flags = {}
+    if (selectedId === ex.id && mode === modeOf({ ...c, id: ex.id }) && c.estimatedWeightBySet?.length >= sets) {
+      flags.estimatedWeightBySet = c.estimatedWeightBySet.slice(0, sets)
+    }
     if (bw !== isBodyweightEq(ex.id)) flags.bodyweight = bw
     if (cardio) onSave({ sets, min: Math.max(1, Math.round(c.min) || 20), speed: Math.max(0, c.speed || 8), ...planNoteField })
     else if (mode === 'time') onSave({ sets, mode: 'time', sec: timedSeconds, weight: clampConfiguredWeight(c.weight, st.unit), ...flags, ...prog, ...planNoteField })

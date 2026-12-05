@@ -28,6 +28,8 @@ export default function TabBar({ onStart }) {
     if (!vv) return
     const style = document.documentElement.style
     let frame = null
+    let settleTimer
+    const standalone = navigator.standalone === true
     const syncViewport = () => {
       frame = null
       const field = document.activeElement
@@ -35,27 +37,43 @@ export default function TabBar({ onStart }) {
       const visibleHeight = Math.abs(vv.scale - 1) < 0.01 && vv.height > 0 ? vv.height : null
       // The visual viewport may pan to the field. Its height still reflects
       // the keyboard even if its top edge has moved down the document.
-      const open = !!editing && visibleHeight !== null && window.innerHeight - visibleHeight > 120
+      const layoutHeight = standalone ? Math.max(screen.height, window.innerHeight) : window.innerHeight
+      const open = !document.hidden && !!editing && visibleHeight !== null && layoutHeight - visibleHeight > 120
       document.body.classList.toggle('kb-open', open)
-      if (visibleHeight !== null) style.setProperty('--workout-viewport-height', `${visibleHeight}px`)
+      const workout = document.querySelector('.workout-scroll')
+      if (workout && !open && !editing && window.scrollY && Math.abs(vv.scale - 1) < 0.01) window.scrollTo(0, 0)
+      if (open) style.setProperty('--workout-viewport-top', Math.max(0, vv.offsetTop) + 'px')
+      else style.removeProperty('--workout-viewport-top')
+      if (open || (standalone && workout)) style.setProperty('--workout-viewport-height', `${open ? visibleHeight : layoutHeight}px`)
       else style.removeProperty('--workout-viewport-height')
     }
     const queueSync = () => { if (frame === null) frame = requestAnimationFrame(syncViewport) }
+    const settle = () => {
+      clearTimeout(settleTimer)
+      if (frame !== null) cancelAnimationFrame(frame)
+      frame = null
+      queueSync()
+      settleTimer = setTimeout(queueSync, 350)
+    }
     syncViewport()
+    vv.addEventListener('scroll', queueSync)
     vv.addEventListener('resize', queueSync)
     window.addEventListener('resize', queueSync)
-    window.addEventListener('pageshow', queueSync)
+    window.addEventListener('pageshow', settle)
     document.addEventListener('focusin', queueSync)
-    document.addEventListener('focusout', queueSync)
-    document.addEventListener('visibilitychange', queueSync)
+    document.addEventListener('focusout', settle)
+    document.addEventListener('visibilitychange', settle)
     return () => {
       if (frame !== null) cancelAnimationFrame(frame)
+      clearTimeout(settleTimer)
+      style.removeProperty('--workout-viewport-top')
+      vv.removeEventListener('scroll', queueSync)
       vv.removeEventListener('resize', queueSync)
       window.removeEventListener('resize', queueSync)
-      window.removeEventListener('pageshow', queueSync)
+      window.removeEventListener('pageshow', settle)
       document.removeEventListener('focusin', queueSync)
-      document.removeEventListener('focusout', queueSync)
-      document.removeEventListener('visibilitychange', queueSync)
+      document.removeEventListener('focusout', settle)
+      document.removeEventListener('visibilitychange', settle)
       document.body.classList.remove('kb-open')
       style.removeProperty('--workout-viewport-height')
     }

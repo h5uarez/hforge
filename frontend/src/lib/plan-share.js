@@ -47,6 +47,10 @@ export function cleanEx(e, resolveId = canonicalExerciseId) {
     }
     if (e.weight) o.weight = e.weight
   }
+  if (mode !== 'cardio' && Array.isArray(e.estimatedWeightBySet) && e.estimatedWeightBySet.length === e.sets
+    && e.estimatedWeightBySet.every(w => Number.isFinite(w) && w >= 0)) {
+    o.estimatedWeightBySet = [...e.estimatedWeightBySet]
+  }
   // How the exercise is logged travels too (issues #31/#32) — the bodyweight flag only when
   // it disagrees with the catalogue, since agreeing is what the other end already assumes.
   if (e.bodyweight != null && e.bodyweight !== isBodyweightEq(id)) o.bodyweight = e.bodyweight

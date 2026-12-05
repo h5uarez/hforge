@@ -85,7 +85,7 @@ function ExerciseBlock({ entryIdx, sid, heading = 'h2', headingId = null, menuBu
   const bw = !cardio && isBw(cfg)
   const added = bw && entry.sets.some(s => {
     const p = projectSideSet(s)
-    return p.w > 0 || s.left?.w > 0 || s.right?.w > 0
+    return cfg.estimatedWeightBySet?.some(w => w > 0) || p.w > 0 || s.left?.w > 0 || s.right?.w > 0
   })
   const loadCol = { f: 'w', step: 2.5, dec: true, hd: bw ? t('Added ({0})', S.unit) : t('Weight ({0})', S.unit) }
   // The reps column is the total in every mode, unilateral included — the stepper walks in
@@ -115,11 +115,6 @@ function ExerciseBlock({ entryIdx, sid, heading = 'h2', headingId = null, menuBu
     if (setTarget(s)) ids.push(targetId(i))
     return ids
   }, []).join(' ')
-  // Fresh sessions retain their current routine/progression values in state, but unedited weight
-  // fields can visually show the previous occurrence as a hint. Reps use the explicit routine
-  // target or previous occurrence when unconfigured, while this ref survives rerenders without
-  // adding hint metadata to saved history.
-  const historyPreview = useRef(S.active?.lastRecordEditAt === S.active?.start)
   const historyEdited = useRef(new Set())
   const historyKey = (i, field, side) => `${side || 'set'}:${i}:${field}`
   const markHistoryEdited = (i, field, side) => historyEdited.current.add(historyKey(i, field, side))
@@ -147,17 +142,16 @@ function ExerciseBlock({ entryIdx, sid, heading = 'h2', headingId = null, menuBu
     const pending = !projectSideSet(s).done
     const edited = historyEdited.current.has(historyKey(i, col.f))
     const repPlaceholder = col.f === 'r' && pending ? fmtNum(repTargetForSet(i)) : undefined
-    const historyHint = col.f === 'w' ? previousSetValue(last, i, col.f) : undefined
-    const placeholder = col.eff ? effortProps.placeholder : repPlaceholder ?? (historyHint == null ? undefined : fmtNum(historyHint))
-    const hintVisible = historyHint != null && historyPreview.current && !projectSideSet(s).done && !edited
-    const value = col.f === 'r' && pending && !edited ? '' : historyInputValue(s[col.f])
+    const estimate = col.f === 'w' && pending && !edited ? cfg.estimatedWeightBySet?.[i] : undefined
+    const placeholder = col.eff ? effortProps.placeholder : repPlaceholder ?? (estimate == null ? undefined : fmtNum(estimate))
+    const value = (col.f === 'r' && pending && !edited) || (estimate != null && !s[col.f]) ? '' : historyInputValue(s[col.f])
     return <div className={'stp ' + cls}>
       <button aria-label={t('Decrease')} onClick={() => bump(s, i, col, -1)}><Icon name="minus" /></button>
       {/* A typed effort is capped — there is no RPE 12, and 12 reps in reserve is a warm-up.
           Vacant effort keeps a neutral "–" ghost in the same full-width track. */}
-      <span className="val"><NumberField className={col.f === 'w' ? 'weight-input' : col.f === 'r' ? 'reps-input' : effortProps.className} aria-label={t('Sets') + ' ' + (i + 1) + ': ' + col.hd} decimal={col.dec} nullable={col.opt || col.f === 'r'} placeholder={hintVisible ? undefined : placeholder} value={value}
+      <span className="val"><NumberField className={col.f === 'w' ? 'weight-input' : col.f === 'r' ? 'reps-input' : effortProps.className} aria-label={t('Sets') + ' ' + (i + 1) + ': ' + col.hd} decimal={col.dec} nullable={col.opt || col.f === 'r'} placeholder={placeholder} value={value}
         onChange={v => { markHistoryEdited(i, col.f); onField(i, col.f, col.eff ? capEffort(col.eff, v) : v) }} />
-        {hintVisible && <span className="history-hint weight-history-hint" aria-hidden="true">{fmtNum(historyHint)}</span>}</span>
+        </span>
       <button aria-label={t('More time')} onClick={() => bump(s, i, col, 1)}><Icon name="plus" /></button>
     </div>
   }
@@ -169,16 +163,15 @@ function ExerciseBlock({ entryIdx, sid, heading = 'h2', headingId = null, menuBu
     const pending = !s[side]?.done
     const edited = historyEdited.current.has(historyKey(i, col.f, side))
     const repPlaceholder = col.f === 'r' && pending ? fmtNum(sideReps(repTargetForSet(i))) : undefined
-    const historyHint = col.f === 'w' ? previousSetValue(last, i, col.f, side) : undefined
-    const placeholder = col.eff ? effortProps.placeholder : repPlaceholder ?? (historyHint == null ? undefined : fmtNum(historyHint))
+    const estimate = col.f === 'w' && pending && !edited ? cfg.estimatedWeightBySet?.[i] : undefined
+    const placeholder = col.eff ? effortProps.placeholder : repPlaceholder ?? (estimate == null ? undefined : fmtNum(estimate))
     const sideText = sideLabel(side)
-    const hintVisible = historyHint != null && historyPreview.current && !projectSideSet(s).done && !edited
-    const value = col.f === 'r' && pending && !edited ? '' : historyInputValue(s[side][col.f])
+    const value = (col.f === 'r' && pending && !edited) || (estimate != null && !s[side][col.f]) ? '' : historyInputValue(s[side][col.f])
     const sideInputClass = 'side-input ' + effortProps.className
     return <div className={'stp ' + cls + ' side-' + side + '-' + cls}>
       <button aria-label={t('Decrease {0}', sideText.name)} onClick={() => { markHistoryEdited(i, col.f, side); onField(i, col.f, col.eff ? stepEffort(col.eff, s[side][col.f] ?? null, -1) : Math.max(0, Math.round(((s[side][col.f] || 0) - col.step) * 100) / 100), side) }}><Icon name="minus" /></button>
-      <span className="val"><NumberField className={col.f === 'w' ? sideInputClass + ' weight-input' : col.f === 'r' ? sideInputClass + ' reps-input' : sideInputClass} aria-label={sideText.name + ' ' + t('Sets') + ' ' + (i + 1) + ': ' + col.hd} decimal={col.dec} nullable={col.opt || col.f === 'r'} placeholder={hintVisible ? undefined : placeholder} value={value} onChange={v => { markHistoryEdited(i, col.f, side); onField(i, col.f, col.eff ? capEffort(col.eff, v) : v, side) }} />
-        {hintVisible && <span className="history-hint weight-history-hint" aria-hidden="true">{fmtNum(historyHint)}</span>}</span>
+      <span className="val"><NumberField className={col.f === 'w' ? sideInputClass + ' weight-input' : col.f === 'r' ? sideInputClass + ' reps-input' : sideInputClass} aria-label={sideText.name + ' ' + t('Sets') + ' ' + (i + 1) + ': ' + col.hd} decimal={col.dec} nullable={col.opt || col.f === 'r'} placeholder={placeholder} value={value} onChange={v => { markHistoryEdited(i, col.f, side); onField(i, col.f, col.eff ? capEffort(col.eff, v) : v, side) }} />
+        </span>
       <button aria-label={t('Increase {0}', sideText.name)} onClick={() => { markHistoryEdited(i, col.f, side); onField(i, col.f, col.eff ? stepEffort(col.eff, s[side][col.f] ?? null, 1) : Math.max(0, Math.round(((s[side][col.f] || 0) + col.step) * 100) / 100), side) }}><Icon name="plus" /></button>
     </div>
   }

@@ -167,6 +167,19 @@ describe('programmedEffort round-trip (Phase 2)', () => {
   })
 })
 
+it('round trips optional load estimates without turning them into logged loads', () => {
+  const exercise = { id: KNOWN_EXERCISE, sets: 2, reps: 6, estimatedWeightBySet: [105, 97.5] }
+  const state = { routines: [{ id: 'legs', name: 'Legs', ex: [exercise] }], week: {}, customEx: [] }
+  const target = { routines: [], week: {}, customEx: [] }
+  mergePlan(target, parsePlan(JSON.stringify(buildPlanBundle(state))))
+  expect(target.routines[0].ex[0]).toMatchObject(exercise)
+  expect(target.routines[0].ex[0]).not.toHaveProperty('weight')
+  for (const invalid of [[-1, 0], [1], ['10', 10]]) {
+    exercise.estimatedWeightBySet = invalid
+    expect(buildPlanBundle(state).routines[0].ex[0]).not.toHaveProperty('estimatedWeightBySet')
+  }
+})
+
 describe('repsBySet round-trip', () => {
   const exact = [1, 4, 3, 3, 3]
 
