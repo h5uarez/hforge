@@ -15,6 +15,7 @@ test('Drive uses the home date selection and previews the selected plan', async 
       setMode() { return this }
     }
     class PickerBuilder {
+      setSize() { return this }
       setAppId() { return this }
       setOAuthToken() { return this }
       addView(view) { this.view = view; return this }
@@ -65,6 +66,29 @@ test('Drive uses the home date selection and previews the selected plan', async 
   await page.locator('#tabbar').getByRole('button', { name: 'Plan', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Plan', exact: true })).toBeVisible()
   await expect(load).toHaveCount(0)
+})
+
+test('phone picker leaves the app and returns to a validated plan preview', async ({ page, openApp }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 }))
+  const state = { ...richState, driveExchange: { enabled: true, folder: 'athlete', plan: 'next', weeks: {} } }
+  await page.route('**/api/me', r => r.fulfill({ json: { user: { id: 1, name: 'Test' } } }))
+  await page.route('**/api/data', r => r.fulfill({ json: { state } }))
+  await page.route('**/api/config', r => r.fulfill({ json: { google_drive_client_id: '123-test', google_drive_persistent: true } }))
+  await page.route('**/api/drive/status', r => r.fulfill({ json: { connected: true } }))
+  await page.route('**/api/drive/token', r => r.fulfill({ json: { access_token: 'fixture', expires_in: 3600 } }))
+  await page.route('**/api/drive/picker/start', r => r.fulfill({ json: { state: 'test-state', url: 'https://accounts.google.com/test-picker' } }))
+  await page.route('https://accounts.google.com/test-picker', r => r.fulfill({ contentType: 'text/html',
+    body: '<meta name="viewport" content="width=device-width"><a href="http://localhost:4173/#/plan?drivePick=test-state">Select plan</a>' }))
+  await page.route('**/api/drive/picker/result', r => r.fulfill({ json: { status: 'selected', id: 'chosen' } }))
+  await page.route('https://www.googleapis.com/drive/v3/files/chosen?*', r => r.fulfill({ json:
+    new URL(r.request().url()).searchParams.has('alt') ? { hforge_plan: 1, name: 'Phone plan', routines: [richState.routines[0]] } : { parents: ['athlete'] } }))
+  await openApp({ realApi: true, guest: false, state: 'empty', route: '/plan' })
+  await page.getByRole('button', { name: 'Load from Google Drive' }).click()
+  await expect(page).toHaveURL('https://accounts.google.com/test-picker')
+  await page.getByRole('link', { name: 'Select plan' }).click()
+  await expect(page.getByRole('heading', { name: /Import.*Phone plan/ })).toBeVisible()
+  await assertNoHorizontalOverflow(page)
 })
 
 test('responsive navigation reaches every primary view', async ({ page, openApp }) => {

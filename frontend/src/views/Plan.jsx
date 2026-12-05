@@ -11,18 +11,73 @@ import Icon from '../components/Icon.jsx'
 import { Button } from '../components/ui.jsx'
 import { glyphOf, DEFAULT_GLYPH } from '../lib/glyphs.js'
 
+const pickerKey = 'hforge.pendingDrivePicker'
+function storedPicker() {
+  try { return JSON.parse(sessionStorage.getItem(pickerKey)) } catch { return null }
+}
+
 export default function Plan() {
   const nav = useNavigate()
   const drive = useDrive()
   const pending = useRef(null)
   const [choosing, setChoosing] = useState(false)
   useEffect(() => () => pending.current?.abort(), [drive.owner, drive.enabled, drive.link?.folder])
+  // A standalone iPhone app may return in another browser window. Resume on
+  // either the callback navigation or when the original app regains focus.
+  useEffect(() => {
+    if (!drive.enabled || !drive.persistent) return
+    const action = new AbortController()
+    let checking = false
+    let retry
+    async function resume() {
+      if (checking || action.signal.aborted) return
+      const hash = new URLSearchParams(location.hash.split('?')[1])
+      const returned = hash.get('drivePick')
+      const saved = storedPicker()
+      const state = returned || (saved?.owner === drive.owner && saved.folder === drive.link.folder && saved.state)
+      if (!state) return
+      checking = true
+      try {
+        const result = await drive.pickerResult(state)
+        if (action.signal.aborted) return
+        if (result.status === 'processing' && !document.hidden) {
+          clearTimeout(retry)
+          retry = setTimeout(resume, 1000)
+        }
+        if (['pending', 'processing'].includes(result.status)) return
+        if (returned) history.replaceState(history.state, '', location.pathname + location.search + '#/plan')
+        if (saved?.state === state) sessionStorage.removeItem(pickerKey)
+        if (result.status === 'selected') await chooseDrivePlan(drive, action.signal, result.id)
+        else if (result.status === 'failed' || (returned && result.status === 'expired')) throw new Error(t('Google could not open this file. Try selecting it again.'))
+      } catch (e) { if (!action.signal.aborted) useUI.getState().toast(e.message) }
+      finally { checking = false }
+    }
+    const visible = () => { if (!document.hidden) resume() }
+    resume()
+    window.addEventListener('focus', resume)
+    window.addEventListener('pageshow', resume)
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      action.abort()
+      clearTimeout(retry)
+      window.removeEventListener('focus', resume)
+      window.removeEventListener('pageshow', resume)
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [drive.owner, drive.enabled, drive.persistent, drive.link?.folder])
   async function importFromDrive() {
     if (pending.current) return
     const action = new AbortController()
     pending.current = action
     setChoosing(true)
-    try { await chooseDrivePlan(drive, action.signal) }
+    try {
+      if (drive.persistent && (navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches)) {
+        const result = await drive.startPicker()
+        if (action.signal.aborted) return
+        sessionStorage.setItem(pickerKey, JSON.stringify({ state: result.state, owner: drive.owner, folder: drive.link.folder }))
+        location.assign(result.url)
+      } else await chooseDrivePlan(drive, action.signal)
+    }
     catch (e) { if (!action.signal.aborted) useUI.getState().toast(e.message) }
     finally { pending.current = null; setChoosing(false) }
   }

@@ -1,5 +1,6 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Google could not open this file. Try selecting it again.": "Google no ha podido abrir este archivo. Vuelve a seleccionarlo.",
   "Browse in Google Drive": "Buscar en Google Drive",
   "Use Google Drive": "Usar Google Drive",
   "Save to Google Drive": "Guardar en Google Drive",

@@ -1212,10 +1212,10 @@ async function digestText(raw) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-export async function chooseDrivePlan(drive, signal) {
+export async function chooseDrivePlan(drive, signal, selectedId) {
   const client = await drive.access()
   if (signal.aborted) return
-  const id = await client.pickPlan(drive.link.folder, drive.appId, signal)
+  const id = selectedId || await client.pickPlan(drive.link.folder, drive.appId, signal)
   if (!id || signal.aborted) return
   drive.assertEnabled(drive.link.folder)
   const raw = await client.readPlan(drive.link, id)
