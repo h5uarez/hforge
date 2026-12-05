@@ -1,7 +1,7 @@
 {
   "name": "hforge-frontend",
   "private": true,
-  "version": "1.16.0",
+  "version": "1.16.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,7 +19,7 @@
     "test:coverage": "vitest run --coverage",
     "test:browser": "playwright test",
     "test:browser:media": "playwright test --project=media-proxy-chromium",
-    "test:browser:functional": "playwright test --project=functional-chromium --project=functional-firefox --project=functional-webkit",
+    "test:browser:functional": "playwright test --project=functional-chromium --project=functional-firefox --project=functional-webkit --project=workout-mobile-webkit",
     "test:browser:visual": "playwright test --project=visual-chromium-320 --project=visual-chromium-375 --project=visual-chromium-414 --project=visual-chromium-desktop",
     "test:browser:visual:update": "npm run test:browser:visual -- --update-snapshots",
     "test:browser:webauthn": "playwright test --project=webauthn-chromium",
