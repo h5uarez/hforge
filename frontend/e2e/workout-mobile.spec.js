@@ -13,7 +13,7 @@ for (const phone of phones) {
       Object.defineProperty(navigator, 'standalone', { configurable: true, value: true })
       Object.defineProperty(screen, 'height', { configurable: true, value: height })
     }, phone)
-    await openApp({ route: '/workout', state: 'active' })
+    await openApp({ route: '/plan', state: 'rich' })
     await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute('content', 'default')
     await page.evaluate(({ top, bottom }) => {
       const root = document.documentElement
@@ -30,16 +30,20 @@ for (const phone of phones) {
     }, phone)
 
     const dock = page.locator('#tabbar')
+    await dock.getByRole('button', { name: 'Start workout', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Start', exact: true }).click()
+    await page.getByRole('button', { name: 'Start without weighing in', exact: true }).click()
+    await expect(page.locator('.workout-scroll')).toBeVisible()
     const field = page.locator('.workout-scroll input.weight-input').nth(1)
     const verifyDock = async (height, bottomInset) => {
       await expect(dock).toBeVisible()
       await expect.poll(() => dock.evaluate(el => Math.round(el.getBoundingClientRect().bottom)))
-        .toBe(height - Math.max(8, bottomInset - 8))
+        .toBe(height - 8)
       const buttons = dock.getByRole('button')
       await expect(buttons).toHaveCount(5)
       for (const button of await buttons.all()) {
         const rect = await button.boundingBox()
-        expect(rect.y + rect.height).toBeLessThanOrEqual(height)
+        expect(rect.y + rect.height).toBeLessThanOrEqual(height - bottomInset)
         await button.click({ trial: true })
       }
       await assertNoHorizontalOverflow(page)
@@ -55,10 +59,12 @@ for (const phone of phones) {
     }
     await verifyDock(phone.height, phone.bottom)
     const available = phone.height - phone.top
-    // Reproduce the photo: the screen and layout still report their full
-    // height while the standalone window is clipped at the visual bottom.
+    // A stale visual height must not lift the dock inside a full-size window.
     await reportHeight(available)
     await page.evaluate(() => window.dispatchEvent(new Event('pageshow')))
+    await verifyDock(phone.height, phone.bottom)
+    // A genuinely smaller window still needs all five controls on screen.
+    await page.setViewportSize({ width: phone.width, height: available })
     await verifyDock(available, phone.bottom)
 
     await field.focus()

@@ -27,6 +27,7 @@ export default function TabBar({ onStart }) {
     const vv = window.visualViewport
     if (!vv) return
     const style = document.documentElement.style
+    document.documentElement.toggleAttribute('data-ios-standalone', navigator.standalone === true)
     let frame = null
     let settleTimer
     let restingWidth = 0
@@ -76,6 +77,7 @@ export default function TabBar({ onStart }) {
       if (frame !== null) cancelAnimationFrame(frame)
       clearTimeout(settleTimer)
       style.removeProperty('--workout-viewport-top')
+      document.documentElement.removeAttribute('data-ios-standalone')
       vv.removeEventListener('scroll', queueSync)
       vv.removeEventListener('resize', queueSync)
       window.removeEventListener('resize', queueSync)
