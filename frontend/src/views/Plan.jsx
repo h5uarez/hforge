@@ -1,8 +1,10 @@
+import { useEffect, useRef, useState } from 'react'
+import { useUI } from '../store/useUI.js'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { DAYN, uid, exCount, isoOf } from '../lib/format.js'
 import { t } from '../lib/i18n.js'
-import { dayAssignSheet, drivePlanSheet, loadStarterPlan, planToolsSheet } from '../sheets.jsx'
+import { dayAssignSheet, chooseDrivePlan, loadStarterPlan, planToolsSheet } from '../sheets.jsx'
 import { useDrive } from '../components/DriveProvider.jsx'
 import { effectiveRoutineId } from '../lib/history.js'
 import Icon from '../components/Icon.jsx'
@@ -12,6 +14,18 @@ import { glyphOf, DEFAULT_GLYPH } from '../lib/glyphs.js'
 export default function Plan() {
   const nav = useNavigate()
   const drive = useDrive()
+  const pending = useRef(null)
+  const [choosing, setChoosing] = useState(false)
+  useEffect(() => () => pending.current?.abort(), [drive.owner, drive.enabled, drive.link?.folder])
+  async function importFromDrive() {
+    if (pending.current) return
+    const action = new AbortController()
+    pending.current = action
+    setChoosing(true)
+    try { await chooseDrivePlan(drive, action.signal) }
+    catch (e) { if (!action.signal.aborted) useUI.getState().toast(e.message) }
+    finally { pending.current = null; setChoosing(false) }
+  }
   const S = useStore(s => s.S)
   const update = useStore(s => s.update)
 
@@ -37,7 +51,7 @@ export default function Plan() {
       <div><h1>{t('Plan')}</h1><div className="sub">{t('Your weekly routine')}</div></div>
       <div className="row">
         <button type="button" className="iconbtn" onClick={planToolsSheet} aria-label={t('Import or share plan')} title={t('Import or share plan')}><Icon name="upload" /></button>
-        {drive.enabled && <button type="button" className="iconbtn" onClick={drivePlanSheet} aria-label={t('Load from Google Drive')} title={t('Load from Google Drive')}><Icon name="drive" /></button>}
+        {drive.enabled && <button type="button" className="iconbtn" disabled={choosing} onClick={importFromDrive} aria-label={t('Load from Google Drive')} title={t('Load from Google Drive')}><Icon name="drive" /></button>}
       </div>
     </div>
 

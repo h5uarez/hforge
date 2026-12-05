@@ -91,18 +91,25 @@ export function driveFiles(token) {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: json,
       })
     },
-    async pickPlan(folder, appId) {
+    async pickPlan(folder, appId, signal) {
       await loadPicker()
+      if (signal.aborted) return null
       const picker = window.google.picker
       const view = new picker.DocsView().setParent(folder).setMode(picker.DocsViewMode.LIST)
       return new Promise(resolve => {
+        const finish = id => {
+          signal.removeEventListener('abort', cancel)
+          dialog.dispose()
+          resolve(id)
+        }
+        const cancel = () => finish(null)
         const dialog = new picker.PickerBuilder().setAppId(appId).setOAuthToken(token).addView(view)
           .setOrigin(window.location.origin).setCallback(data => {
             if (data.action === picker.Action.PICKED || data.action === picker.Action.CANCEL) {
-              resolve(data.docs?.[0]?.id || null)
-              dialog.dispose()
+              finish(data.action === picker.Action.PICKED ? data.docs?.[0]?.id : null)
             }
           }).build()
+        signal.addEventListener('abort', cancel, { once: true })
         dialog.setVisible(true)
       })
     },

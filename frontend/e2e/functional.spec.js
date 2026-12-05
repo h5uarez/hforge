@@ -9,13 +9,36 @@ test('Drive uses the home date selection and previews the selected plan', async 
   await page.route('**/api/config', r => r.fulfill({ json: { google_drive_client_id: '123-test', google_drive_persistent: true } }))
   await page.route('**/api/drive/status', r => r.fulfill({ json: { connected: true } }))
   await page.route('**/api/drive/token', r => r.fulfill({ json: { access_token: 'fixture', expires_in: 3600 } }))
+  await page.addInitScript(() => {
+    class DocsView {
+      setParent(id) { this.parent = id; return this }
+      setMode() { return this }
+    }
+    class PickerBuilder {
+      setAppId() { return this }
+      setOAuthToken() { return this }
+      addView(view) { this.view = view; return this }
+      setOrigin() { return this }
+      setCallback(callback) { this.callback = callback; return this }
+      build() { return this }
+      setVisible() {
+        if (this.view.parent !== 'athlete') throw new Error('Wrong picker folder')
+        this.button = document.createElement('button')
+        this.button.textContent = 'Select file'
+        this.button.onclick = () => this.callback({ action: 'picked', docs: [{ id: 'chosen' }] })
+        document.body.append(this.button)
+      }
+      dispose() { this.button.remove() }
+    }
+    window.google = { picker: { DocsView, PickerBuilder, DocsViewMode: { LIST: 'list' }, Action: { PICKED: 'picked', CANCEL: 'cancel' } } }
+  })
   let uploaded
   await page.route('https://www.googleapis.com/**', async r => {
     const url = new URL(r.request().url())
     const file = url.pathname.split('/').pop()
     if (r.request().method() === 'PATCH') uploaded = r.request().postDataJSON()
     if (file === 'generateIds') return r.fulfill({ json: { ids: ['export'] } })
-    if (url.searchParams.has('q')) return r.fulfill({ json: { files: [{ id: 'chosen', name: 'Week four.json' }] } })
+    expect(url.searchParams.has('q')).toBe(false)
     if (url.searchParams.has('alt') && file === 'chosen')
       return r.fulfill({ json: { hforge_plan: 1, name: 'Loaded week', routines: [richState.routines[0]] } })
     return r.fulfill({ json: { parents: ['athlete'] } })
@@ -30,7 +53,7 @@ test('Drive uses the home date selection and previews the selected plan', async 
   await page.locator('#tabbar').getByRole('button', { name: 'Plan', exact: true }).click()
   const load = page.getByRole('button', { name: 'Load from Google Drive' })
   await load.click()
-  await page.getByRole('button', { name: 'Week four.json' }).click()
+  await page.getByRole('button', { name: 'Select file' }).click()
   await expect(page.getByRole('heading', { name: /Import.*Loaded week/ })).toBeVisible()
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   await page.locator('#tabbar').getByRole('button', { name: 'Home', exact: true }).click()

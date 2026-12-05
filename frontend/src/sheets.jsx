@@ -1207,62 +1207,27 @@ function PlanTools({ close }) {
   </>
 }
 
-export const drivePlanSheet = () => ui().openSheet(close => <DrivePlanPicker close={close} />)
-
 async function digestText(raw) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw))
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-function DrivePlanPicker({ close }) {
-  const drive = useDrive()
-  const [files, setFiles] = useState(null)
-  const [error, setError] = useState('')
-  const [reading, setReading] = useState(false)
-  const [attempt, setAttempt] = useState(0)
-  const active = useRef(false)
-  useEffect(() => {
-    let cancelled = false
-    active.current = true
-    setFiles(null)
-    setError('')
-    drive.access().then(client => client.listPlans(drive.link))
-      .then(items => { if (!cancelled) setFiles(items) })
-      .catch(e => { if (!cancelled) setError(e.message) })
-    return () => { cancelled = true; active.current = false }
-  }, [drive.owner, drive.link?.folder, drive.enabled, attempt])
-  async function select(file) {
-    setReading(true)
-    setError('')
-    try {
-      const client = await drive.access()
-      const id = file?.id || await client.pickPlan(drive.link.folder, drive.appId)
-      if (!id || !active.current) return
-      drive.assertEnabled(drive.link.folder)
-      const raw = await client.readPlan(drive.link, id)
-      if (!raw.trim()) throw new Error(t('No plan in Drive yet'))
-      const bundle = parsePlan(raw)
-      if (!bundle.routineCount || bundle.dropped) throw new Error(t('Choose a valid HForge plan.'))
-      const digest = await digestText(raw)
-      drive.assertEnabled(drive.link.folder)
-      if (useStore.getState().S.driveExchange.imported === digest) throw new Error(t('This plan has already been imported'))
-      if (active.current) {
-        close()
-        planImportSheet(bundle, { folder: drive.link.folder, owner: drive.owner, digest })
-      }
-    } catch (e) { if (active.current) setError(e.message) }
-    finally { if (active.current) setReading(false) }
-  }
-  return <>
-    <h3>{t('Load from Google Drive')}</h3>
-    {drive.link?.folder && <a href={'https://drive.google.com/drive/folders/' + encodeURIComponent(drive.link.folder)} target="_blank" rel="noreferrer">{t('Open athlete folder')}</a>}
-    {!files && !error && <p role="status">{t('Loading files…')}</p>}
-    {files?.length === 0 && <p>{t('No JSON plans in this folder.')}</p>}
-    {files?.map(file => <Button key={file.id} icon="drive" disabled={reading} onClick={() => select(file)}>{file.name}</Button>)}
-    <Button icon="drive" disabled={reading || !drive.enabled} onClick={() => select(null)}>{t('Browse in Google Drive')}</Button>
-    {error && <p role="alert">{error}</p>}
-    {!files && error && <Button onClick={() => setAttempt(n => n + 1)}>{t('Retry')}</Button>}
-  </>
+export async function chooseDrivePlan(drive, signal) {
+  const client = await drive.access()
+  if (signal.aborted) return
+  const id = await client.pickPlan(drive.link.folder, drive.appId, signal)
+  if (!id || signal.aborted) return
+  drive.assertEnabled(drive.link.folder)
+  const raw = await client.readPlan(drive.link, id)
+  if (signal.aborted) return
+  if (!raw.trim()) throw new Error(t('No plan in Drive yet'))
+  const bundle = parsePlan(raw)
+  if (!bundle.routineCount || bundle.dropped) throw new Error(t('Choose a valid HForge plan.'))
+  const digest = await digestText(raw)
+  if (signal.aborted) return
+  drive.assertEnabled(drive.link.folder)
+  if (useStore.getState().S.driveExchange.imported === digest) throw new Error(t('This plan has already been imported'))
+  planImportSheet(bundle, { folder: drive.link.folder, owner: drive.owner, digest })
 }
 
 export const planImportSheet = (bundle, driveSource) => ui().openSheet(close => <PlanImport bundle={bundle} driveSource={driveSource} close={close} />)
