@@ -17,6 +17,20 @@ export function loadDriveLogin() {
   return loading
 }
 
+let pickerLoading
+async function loadPicker() {
+  if (window.google?.picker) return
+  if (!pickerLoading) pickerLoading = new Promise((resolve, reject) => {
+    const script = document.createElement('script')
+    const fail = () => { script.remove(); pickerLoading = null; reject(new Error('Google Picker')) }
+    script.src = 'https://apis.google.com/js/api.js'
+    script.onerror = fail
+    script.onload = () => window.gapi.load('picker', { callback: resolve, onerror: fail, timeout: 15000, ontimeout: fail })
+    document.head.appendChild(script)
+  })
+  await pickerLoading
+}
+
 export function authorizeDrive(clientId, persistent = false) {
   return new Promise((resolve, reject) => {
     const oauth = window.google.accounts.oauth2
@@ -75,6 +89,21 @@ export function driveFiles(token) {
       await checkFile(id, folder)
       await request(uploads + '/' + encodeURIComponent(id) + '?uploadType=media', {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: json,
+      })
+    },
+    async pickPlan(folder, appId) {
+      await loadPicker()
+      const picker = window.google.picker
+      const view = new picker.DocsView().setParent(folder).setMode(picker.DocsViewMode.LIST)
+      return new Promise(resolve => {
+        const dialog = new picker.PickerBuilder().setAppId(appId).setOAuthToken(token).addView(view)
+          .setOrigin(window.location.origin).setCallback(data => {
+            if (data.action === picker.Action.PICKED || data.action === picker.Action.CANCEL) {
+              resolve(data.docs?.[0]?.id || null)
+              dialog.dispose()
+            }
+          }).build()
+        dialog.setVisible(true)
       })
     },
     async listPlans({ folder, weeks }) {

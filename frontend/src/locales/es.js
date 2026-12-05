@@ -1,5 +1,6 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Browse in Google Drive": "Buscar en Google Drive",
   "Use Google Drive": "Usar Google Drive",
   "Save to Google Drive": "Guardar en Google Drive",
   "Saved to Google Drive": "Guardado en Google Drive",

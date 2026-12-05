@@ -1236,7 +1236,10 @@ function DrivePlanPicker({ close }) {
     setError('')
     try {
       const client = await drive.access()
-      const raw = await client.readPlan(drive.link, file.id)
+      const id = file?.id || await client.pickPlan(drive.link.folder, drive.appId)
+      if (!id || !active.current) return
+      drive.assertEnabled(drive.link.folder)
+      const raw = await client.readPlan(drive.link, id)
       if (!raw.trim()) throw new Error(t('No plan in Drive yet'))
       const bundle = parsePlan(raw)
       if (!bundle.routineCount || bundle.dropped) throw new Error(t('Choose a valid HForge plan.'))
@@ -1256,6 +1259,7 @@ function DrivePlanPicker({ close }) {
     {!files && !error && <p role="status">{t('Loading files…')}</p>}
     {files?.length === 0 && <p>{t('No JSON plans in this folder.')}</p>}
     {files?.map(file => <Button key={file.id} icon="drive" disabled={reading} onClick={() => select(file)}>{file.name}</Button>)}
+    <Button icon="drive" disabled={reading || !drive.enabled} onClick={() => select(null)}>{t('Browse in Google Drive')}</Button>
     {error && <p role="alert">{error}</p>}
     {!files && error && <Button onClick={() => setAttempt(n => n + 1)}>{t('Retry')}</Button>}
   </>

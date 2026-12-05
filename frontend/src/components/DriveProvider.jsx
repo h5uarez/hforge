@@ -98,5 +98,6 @@ export function DriveProvider({ user, children }) {
     return remember(grant)
   }
   return <DriveContext.Provider value={{ available: !!config, enabled: !!(link?.enabled && linked),
+    appId: config?.google_drive_client_id?.split('-')[0],
     linked, toggle, access, assertEnabled, save, owner, link, error }}>{children}</DriveContext.Provider>
 }
