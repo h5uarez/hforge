@@ -1652,7 +1652,7 @@ body.kb-open #tabbar{translate:0 calc(100% + 24px);opacity:0;visibility:hidden;p
     --workout-left:max(var(--pad),env(safe-area-inset-left,0px));
     --workout-right:max(var(--pad),env(safe-area-inset-right,0px));
     --workout-tab-padding:8px;
-    display:flex;flex-direction:column;height:max(100dvh,var(--workout-viewport-height,0px));
+    position:fixed;inset:0 0 auto;min-height:0;display:flex;flex-direction:column;height:var(--workout-viewport-height,100dvh);
     /* The bar's own padding already protects the bottom of its touch targets. */
     padding-bottom:max(8px,calc(var(--sab) - var(--workout-tab-padding)));
   }
@@ -1668,7 +1668,7 @@ body.kb-open #tabbar{translate:0 calc(100% + 24px);opacity:0;visibility:hidden;p
     transform:none;translate:none;
   }
   #root:has(.workout-scroll)>#tabbar{margin-top:20px;padding-bottom:var(--workout-tab-padding);scale:1;transition:none}
-  body.kb-open #root:has(.workout-scroll){height:var(--workout-viewport-height,100dvh);padding-bottom:0}
+  body.kb-open #root:has(.workout-scroll){top:var(--workout-viewport-top,0px);height:var(--workout-viewport-height,100dvh);padding-bottom:0}
   body.kb-open #root:has(.workout-scroll)>:is(#tabbar,#timer){display:none}
 }
 .workout-session-nav{align-items:stretch;justify-content:space-between;gap:6px}

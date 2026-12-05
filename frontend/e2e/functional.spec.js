@@ -355,7 +355,8 @@ test('starting a routine keeps fresh exercise weights at the routine values', as
   const weights = page.locator('input[aria-label^="Sets "][aria-label$="Weight (kg)"]')
   await expect(weights).toHaveCount(10)
   expect(await weights.evaluateAll(inputs => inputs.map(input => input.value))).toEqual(Array(10).fill('0'))
-  await expect(page.locator('.history-hint.weight-history-hint')).toHaveCount(10)
+  expect(await weights.evaluateAll(inputs => inputs.map(input => input.placeholder))).toEqual(Array(10).fill(''))
+  await expect(page.locator('.history-hint.weight-history-hint')).toHaveCount(0)
   const reps = page.locator('input[aria-label^="Sets "][aria-label$="Reps"]')
   await expect(reps).toHaveCount(10)
   expect(await reps.evaluateAll(inputs => inputs.map(input => ({ value: input.value, placeholder: input.placeholder })))).toEqual([
@@ -623,3 +624,40 @@ test('grouped catalog finds variants through their base and adds the chosen exec
   expect(saved.routines).toEqual(before.routines)
   await assertNoHorizontalOverflow(page)
 })
+test('restores workout viewport geometry after returning and dismissing the keyboard', async ({ page, openApp }) => {
+  await openApp({ route: '/workout', state: 'active' })
+  const field = page.locator('.session-card input.weight-input').first()
+  await page.evaluate(() => {
+    Object.defineProperties(window.visualViewport, {
+      height: { configurable: true, get: () => window.innerHeight - 300 },
+      offsetTop: { configurable: true, get: () => 70 },
+    })
+    window.dispatchEvent(new Event('pageshow'))
+  })
+  await field.focus()
+  await expect(page.locator('body')).toHaveClass(/kb-open/)
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--workout-viewport-top'))).toBe('70px')
+  await field.blur()
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(page.locator('body')).not.toHaveClass(/kb-open/)
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--workout-viewport-top'))).toBe('')
+})
+
+test('keeps the planned load as a placeholder across resume and preserves an entered weight', async ({ page, openApp }) => {
+  await openApp({ route: '/workout', state: 'active' })
+  await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('gym_state_v1'))
+    const entry = state.active.entries[0]
+    entry.target.estimatedWeightBySet = entry.sets.map(() => 87.5)
+    entry.sets[1].w = 0
+    localStorage.setItem('gym_state_v1', JSON.stringify(state))
+  })
+  await page.reload()
+  const field = page.locator('.session-card').first().locator('input.weight-input').nth(1)
+  await expect(field).toHaveValue('')
+  await expect(field).toHaveAttribute('placeholder', /87[.,]5/)
+  await field.fill('85')
+  await field.blur()
+  await expect(field).toHaveValue('85')
+})
+
