@@ -52,6 +52,7 @@ export default defineConfig({
     { name: 'visual-chromium-desktop', testMatch: /visual\.spec\.js/, use: { ...visualUse, viewport: { width: 1440, height: 1000 } } },
     { name: 'functional-chromium', testMatch: /functional\.spec\.js/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', locale: 'en-US', colorScheme: 'dark', reducedMotion: 'reduce' } },
     { name: 'functional-firefox', testMatch: /functional\.spec\.js/, use: { ...devices['Desktop Firefox'], viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', locale: 'en-US', colorScheme: 'dark', reducedMotion: 'reduce' } },
+    { name: 'workout-mobile-webkit', testMatch: /workout-mobile\.spec\.js/, use: { ...devices['iPhone 13'], browserName: 'webkit', serviceWorkers: 'block', locale: 'en-US' } },
     { name: 'functional-webkit', testMatch: /functional\.spec\.js/, use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', locale: 'en-US', colorScheme: 'dark', reducedMotion: 'reduce' } },
     { name: 'webauthn-chromium', testMatch: /webauthn\.spec\.js/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', locale: 'en-US', colorScheme: 'dark', reducedMotion: 'reduce' } },
   ],

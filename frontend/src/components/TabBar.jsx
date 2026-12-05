@@ -29,7 +29,8 @@ export default function TabBar({ onStart }) {
     const style = document.documentElement.style
     let frame = null
     let settleTimer
-    const standalone = navigator.standalone === true
+    let restingWidth = 0
+    let restingHeight = 0
     const syncViewport = () => {
       frame = null
       const field = document.activeElement
@@ -37,17 +38,22 @@ export default function TabBar({ onStart }) {
       const visibleHeight = Math.abs(vv.scale - 1) < 0.01 && vv.height > 0 ? vv.height : null
       // The visual viewport may pan to the field. Its height still reflects
       // the keyboard even if its top edge has moved down the document.
-      const layoutHeight = standalone ? Math.max(screen.height, window.innerHeight) : window.innerHeight
+      // A standalone window can be shorter than the physical screen.
+      // Remember the usable height before focusing for keyboards that also resize innerHeight.
+      if (restingWidth !== window.innerWidth) {
+        restingWidth = window.innerWidth
+        restingHeight = 0
+      }
+      if (!editing && !document.hidden && visibleHeight !== null) restingHeight = visibleHeight
+      const layoutHeight = Math.max(restingHeight, window.innerHeight)
       const open = !document.hidden && !!editing && visibleHeight !== null && layoutHeight - visibleHeight > 120
       document.body.classList.toggle('kb-open', open)
       const workout = document.querySelector('.workout-scroll')
       if (workout && !open && !editing && window.scrollY && Math.abs(vv.scale - 1) < 0.01) window.scrollTo(0, 0)
       if (open) style.setProperty('--workout-viewport-top', Math.max(0, vv.offsetTop) + 'px')
       else style.removeProperty('--workout-viewport-top')
-      if (open || (workout && visibleHeight !== null)) {
-        const height = open ? visibleHeight : Math.max(layoutHeight, visibleHeight)
-        style.setProperty('--workout-viewport-height', `${height}px`)
-      }
+      // Keep this current even before the workout route mounts.
+      if (visibleHeight !== null) style.setProperty('--workout-viewport-height', visibleHeight + 'px')
       else style.removeProperty('--workout-viewport-height')
     }
     const queueSync = () => { if (frame === null) frame = requestAnimationFrame(syncViewport) }
