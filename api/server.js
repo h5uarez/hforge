@@ -302,7 +302,10 @@ const routes = {
   'GET /api/health': async (req, res) => json(res, 200, { ok: true, users: store.countUsers() }),
 
   // Public config the login screen needs before anyone is signed in.
-  'GET /api/config': async (req, res) => json(res, 200, { invite_only: INVITE_ONLY }),
+  'GET /api/config': async (req, res) => json(res, 200, {
+    invite_only: INVITE_ONLY,
+    ...(process.env.GOOGLE_DRIVE_CLIENT_ID && { google_drive_client_id: process.env.GOOGLE_DRIVE_CLIENT_ID }),
+  }),
 
   'GET /api/me': async (req, res) => {
     const user = readSession(req);

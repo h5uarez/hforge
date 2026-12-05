@@ -9,6 +9,8 @@ services:
     environment:
       - PORT=3000
       - DATA_DIR=/data
+      # Public web client registered for the HForge Azure origin.
+      - GOOGLE_DRIVE_CLIENT_ID=${GOOGLE_DRIVE_CLIENT_ID:-701953161417-bro7rt56bugnivkuv6plv32kfpr9p5or.apps.googleusercontent.com}
     volumes:
       - ./data:/data
 
