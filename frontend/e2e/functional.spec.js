@@ -2,6 +2,48 @@ import { test, expect, assertCriticalVisible, assertNoHorizontalOverflow } from 
 import { activeState, richState } from './synthetic-data.js'
 import { normalizeExerciseIds } from '../src/lib/exercise-ids.js'
 
+test('Drive uses the home date selection and previews the selected plan', async ({ page, openApp }) => {
+  const state = { ...richState, driveExchange: { enabled: true, folder: 'athlete', plan: 'next', weeks: {} } }
+  await page.route('**/api/me', r => r.fulfill({ json: { user: { id: 1, name: 'Test' } } }))
+  await page.route('**/api/data', r => r.fulfill({ json: { state } }))
+  await page.route('**/api/config', r => r.fulfill({ json: { google_drive_client_id: '123-test', google_drive_persistent: true } }))
+  await page.route('**/api/drive/status', r => r.fulfill({ json: { connected: true } }))
+  await page.route('**/api/drive/token', r => r.fulfill({ json: { access_token: 'fixture', expires_in: 3600 } }))
+  let uploaded
+  await page.route('https://www.googleapis.com/**', async r => {
+    const url = new URL(r.request().url())
+    const file = url.pathname.split('/').pop()
+    if (r.request().method() === 'PATCH') uploaded = r.request().postDataJSON()
+    if (file === 'generateIds') return r.fulfill({ json: { ids: ['export'] } })
+    if (url.searchParams.has('q')) return r.fulfill({ json: { files: [{ id: 'chosen', name: 'Week four.json' }] } })
+    if (url.searchParams.has('alt') && file === 'chosen')
+      return r.fulfill({ json: { hforge_plan: 1, name: 'Loaded week', routines: [richState.routines[0]] } })
+    return r.fulfill({ json: { parents: ['athlete'] } })
+  })
+  await openApp({ realApi: true, guest: false, state: 'empty' })
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  const save = page.getByRole('button', { name: 'Save to Google Drive' })
+  await expect(save).toBeDisabled()
+  await page.locator('.cal-d.has').first().click()
+  await save.click()
+  await expect.poll(() => uploaded?.workouts.map(w => w.d)).toEqual(['2026-09-07'])
+  await page.locator('#tabbar').getByRole('button', { name: 'Plan', exact: true }).click()
+  const load = page.getByRole('button', { name: 'Load from Google Drive' })
+  await load.click()
+  await page.getByRole('button', { name: 'Week four.json' }).click()
+  await expect(page.getByRole('heading', { name: /Import.*Loaded week/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.locator('#tabbar').getByRole('button', { name: 'Home', exact: true }).click()
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const toggle = page.getByRole('switch', { name: 'Use Google Drive' })
+  await expect(toggle).toBeChecked()
+  await toggle.click()
+  await page.locator('.hdr').getByRole('button', { name: 'Home' }).click()
+  await page.locator('#tabbar').getByRole('button', { name: 'Plan', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Plan', exact: true })).toBeVisible()
+  await expect(load).toHaveCount(0)
+})
+
 test('responsive navigation reaches every primary view', async ({ page, openApp }) => {
   await openApp({ state: 'rich' })
   const journeys = [

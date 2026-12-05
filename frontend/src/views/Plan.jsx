@@ -2,7 +2,8 @@ import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { DAYN, uid, exCount, isoOf } from '../lib/format.js'
 import { t } from '../lib/i18n.js'
-import { dayAssignSheet, loadStarterPlan, planToolsSheet } from '../sheets.jsx'
+import { dayAssignSheet, drivePlanSheet, loadStarterPlan, planToolsSheet } from '../sheets.jsx'
+import { useDrive } from '../components/DriveProvider.jsx'
 import { effectiveRoutineId } from '../lib/history.js'
 import Icon from '../components/Icon.jsx'
 import { Button } from '../components/ui.jsx'
@@ -10,6 +11,7 @@ import { glyphOf, DEFAULT_GLYPH } from '../lib/glyphs.js'
 
 export default function Plan() {
   const nav = useNavigate()
+  const drive = useDrive()
   const S = useStore(s => s.S)
   const update = useStore(s => s.update)
 
@@ -33,7 +35,10 @@ export default function Plan() {
   return <>
     <div className="hdr">
       <div><h1>{t('Plan')}</h1><div className="sub">{t('Your weekly routine')}</div></div>
-      <button type="button" className="iconbtn" onClick={planToolsSheet} aria-label={t('Import or share plan')} title={t('Import or share plan')}><Icon name="upload" /></button>
+      <div className="row">
+        <button type="button" className="iconbtn" onClick={planToolsSheet} aria-label={t('Import or share plan')} title={t('Import or share plan')}><Icon name="upload" /></button>
+        {drive.enabled && <button type="button" className="iconbtn" onClick={drivePlanSheet} aria-label={t('Load from Google Drive')} title={t('Load from Google Drive')}><Icon name="drive" /></button>}
+      </div>
     </div>
 
     <div className="cols"><div>

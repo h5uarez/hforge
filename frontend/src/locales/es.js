@@ -1,5 +1,13 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Browse in Google Drive": "Buscar en Google Drive",
+  "Use Google Drive": "Usar Google Drive",
+  "Save to Google Drive": "Guardar en Google Drive",
+  "Saved to Google Drive": "Guardado en Google Drive",
+  "Load from Google Drive": "Cargar desde Google Drive",
+  "Loading files…": "Cargando archivos…",
+  "No JSON plans in this folder.": "No hay planes JSON disponibles en esta carpeta.",
+  "Choose a valid HForge plan.": "Selecciona un plan de HForge válido.",
   "Connect Google Drive": "Conectar Google Drive",
   "Disconnect Google Drive": "Desconectar Google Drive",
   "Weekly exchange with Drive": "Intercambio semanal con Drive",

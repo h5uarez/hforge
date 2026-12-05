@@ -46,3 +46,20 @@ it('lets the user import again after undoing the replacement', () => {
   const imported = { routines: [{ id: 'one' }], driveExchange: { folder: 'folder', imported: 'digest' } }
   expect(createPlanUndo(previous, imported)(imported).driveExchange.imported).toBeUndefined()
 })
+
+it('lists JSON plans across pages and downloads the selected file only from the linked folder', async () => {
+  const link = { folder: 'athlete', plan: 'default', weeks: { monday: 'backup' } }
+  const drive = driveFiles('token')
+  const fetcher = vi.fn(async url => {
+    const { pathname, searchParams } = new URL(url)
+    if (pathname.endsWith('/chosen')) return searchParams.has('alt') ? new Response('plan') : Response.json({ parents: ['athlete'] })
+    if (pathname.endsWith('/moved')) return Response.json({ parents: ['another-folder'] })
+    expect(searchParams.get('q')).toBe("'athlete' in parents and trashed = false")
+    return Response.json(searchParams.has('pageToken') ? { files: [{ id: 'chosen', name: 'W4.JSON' }] } :
+      { nextPageToken: 'next', files: [{ id: 'backup', name: 'week.json' }, { id: 'photo', name: 'photo.jpg' }] })
+  })
+  vi.stubGlobal('fetch', fetcher)
+  expect(await drive.listPlans(link)).toEqual([{ id: 'chosen', name: 'W4.JSON' }])
+  expect(await drive.readPlan(link, 'chosen')).toBe('plan')
+  await expect(drive.readPlan(link, 'moved')).rejects.toThrow()
+})

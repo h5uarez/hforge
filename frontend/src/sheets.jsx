@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useStore } from './store/useStore.js'
+import { useDrive } from './components/DriveProvider.jsx'
+import { workoutWeek } from './lib/drive-exchange.js'
 import { useUI } from './store/useUI.js'
 import { EXDB, EXIDX, BODYPARTS, isCardio, isBodyweightEq, allExercises, equipmentOf, exerciseName, sentenceCaseExerciseName, exOr } from './lib/exercises.js'
 import { fmtDate, fmtNum, fmtVol, fmtDur, durPart, todayISO, uid, exCount, DAYN, MONTHS_LONG } from './lib/format.js'
@@ -1205,6 +1207,64 @@ function PlanTools({ close }) {
   </>
 }
 
+export const drivePlanSheet = () => ui().openSheet(close => <DrivePlanPicker close={close} />)
+
+async function digestText(raw) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw))
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function DrivePlanPicker({ close }) {
+  const drive = useDrive()
+  const [files, setFiles] = useState(null)
+  const [error, setError] = useState('')
+  const [reading, setReading] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const active = useRef(false)
+  useEffect(() => {
+    let cancelled = false
+    active.current = true
+    setFiles(null)
+    setError('')
+    drive.access().then(client => client.listPlans(drive.link))
+      .then(items => { if (!cancelled) setFiles(items) })
+      .catch(e => { if (!cancelled) setError(e.message) })
+    return () => { cancelled = true; active.current = false }
+  }, [drive.owner, drive.link?.folder, drive.enabled, attempt])
+  async function select(file) {
+    setReading(true)
+    setError('')
+    try {
+      const client = await drive.access()
+      const id = file?.id || await client.pickPlan(drive.link.folder, drive.appId)
+      if (!id || !active.current) return
+      drive.assertEnabled(drive.link.folder)
+      const raw = await client.readPlan(drive.link, id)
+      if (!raw.trim()) throw new Error(t('No plan in Drive yet'))
+      const bundle = parsePlan(raw)
+      if (!bundle.routineCount || bundle.dropped) throw new Error(t('Choose a valid HForge plan.'))
+      const digest = await digestText(raw)
+      drive.assertEnabled(drive.link.folder)
+      if (useStore.getState().S.driveExchange.imported === digest) throw new Error(t('This plan has already been imported'))
+      if (active.current) {
+        close()
+        planImportSheet(bundle, { folder: drive.link.folder, owner: drive.owner, digest })
+      }
+    } catch (e) { if (active.current) setError(e.message) }
+    finally { if (active.current) setReading(false) }
+  }
+  return <>
+    <h3>{t('Load from Google Drive')}</h3>
+    {drive.link?.folder && <a href={'https://drive.google.com/drive/folders/' + encodeURIComponent(drive.link.folder)} target="_blank" rel="noreferrer">{t('Open athlete folder')}</a>}
+    {!files && !error && <p role="status">{t('Loading files…')}</p>}
+    {files?.length === 0 && <p>{t('No JSON plans in this folder.')}</p>}
+    {files?.map(file => <Button key={file.id} icon="drive" disabled={reading} onClick={() => select(file)}>{file.name}</Button>)}
+    <Button icon="drive" disabled={reading || !drive.enabled} onClick={() => select(null)}>{t('Browse in Google Drive')}</Button>
+    {error && <p role="alert">{error}</p>}
+    {!files && error && <Button onClick={() => setAttempt(n => n + 1)}>{t('Retry')}</Button>}
+  </>
+}
+
 export const planImportSheet = (bundle, driveSource) => ui().openSheet(close => <PlanImport bundle={bundle} driveSource={driveSource} close={close} />)
 
 function PlanImport({ bundle, driveSource, close }) {
@@ -1230,7 +1290,7 @@ function PlanImport({ bundle, driveSource, close }) {
       const replaceRoutineIds = replace ? routines.map(r => r.id) : []
       saved = update(s => {
         if (driveSource) {
-          if (useStore.getState().user?.id !== driveSource.owner || s.driveExchange?.folder !== driveSource.folder)
+          if (useStore.getState().user?.id !== driveSource.owner || !s.driveExchange?.enabled || s.driveExchange.folder !== driveSource.folder)
             throw new Error(t('Drive profile changed'))
           if (s.driveExchange.imported === driveSource.digest)
             throw new Error(t('This plan has already been imported'))
@@ -1528,6 +1588,7 @@ export const calendarSheet = start => ui().openSheet(close => <Calendar start={s
 
 /* ============================ selective workout export ============================ */
 function WorkoutExportCalendar({ start, close }) {
+  const drive = useDrive()
   const st = useStore(s => s.S)
   const [cur, setCur] = useState(() => {
     const d = start ? new Date(start + 'T12:00:00') : new Date()
@@ -1559,16 +1620,32 @@ function WorkoutExportCalendar({ start, close }) {
     </button>)
   }
 
-  const doExport = async () => {
+  const doExport = async (toDrive = false) => {
     if (!selected.size || busy) return
     setBusy(true)
     try {
       const backup = createWorkoutBackup(st, selected)
-      await deliverExport(serializeBackup(backup), backupFilename(todayISO()))
+      const json = serializeBackup(backup)
+      if (toDrive) {
+        const dates = [...selected].sort()
+        const [first, last] = workoutWeek(dates[0])
+        const fullWeek = dates.at(-1) <= last && [...workoutDates].every(d => d < first || d > last || selected.has(d))
+        const key = fullWeek ? first : await digestText(dates.join(','))
+        const name = fullWeek ? first + '_' + last + '.json' : dates[0] + '_' + dates.at(-1) + '_' + key.slice(0, 8) + '.json'
+        const client = await drive.access()
+        let id = useStore.getState().S.driveExchange?.weeks?.[key]
+        if (!id) {
+          const [reserved] = await client.ids(1)
+          drive.assertEnabled(drive.link.folder)
+          drive.save(s => { s.driveExchange.weeks ||= {}; id = s.driveExchange.weeks[key] ||= reserved })
+        }
+        drive.assertEnabled(drive.link.folder)
+        await client.exportWeek(drive.link, id, name, json)
+      } else await deliverExport(json, backupFilename(todayISO()))
       close()
-      toast(t('Backup exported'))
+      toast(t(toDrive ? 'Saved to Google Drive' : 'Backup exported'))
     } catch (e) {
-      if (!MOBILE) toast(t('Export failed'))
+      if (!MOBILE) toast(toDrive ? t('Export failed') + ' · ' + e.message : t('Export failed'))
     } finally {
       setBusy(false)
     }
@@ -1592,9 +1669,10 @@ function WorkoutExportCalendar({ start, close }) {
     <div className="cal-grid">{['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(l => <div key={l} className="cal-h">{t(l)}</div>)}{cells}</div>
     <div className="small dim" style={{ textAlign: 'center', marginTop: 10 }}>{t('Only days with workouts can be selected.')}</div>
     <div className="export-calendar-actions">
-      <Button type="button" variant="primary" icon="download" onClick={doExport} disabled={!selected.size || busy}>
+      <Button type="button" variant="primary" icon="download" onClick={() => doExport()} disabled={!selected.size || busy}>
         {busy ? t('Exporting…') : t('Export JSON')}
       </Button>
+      {drive.enabled && <Button type="button" variant="tinted" icon="drive" onClick={() => doExport(true)} disabled={!selected.size || busy}>{t('Save to Google Drive')}</Button>}
       {!selected.size && <div className="small dim" style={{ textAlign: 'center' }}>{t('Select at least one workout day to export.')}</div>}
     </div>
   </>
