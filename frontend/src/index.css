@@ -499,8 +499,8 @@ h4.sec{
     accessibility tree while hidden. Keyboard movement remains translate/opacity only. */
 #tabbar{transition:scale var(--motion-tab) var(--ease),translate var(--fast) var(--ease),opacity var(--fast) var(--ease),visibility var(--fast)}
 body.kb-open #tabbar{translate:0 calc(100% + 24px);opacity:0;visibility:hidden;pointer-events:none}
-/* The individual `scale` property composes with both the keyboard `translate`
-   above and the desktop transform below; compacting never replaces either one.
+/* The individual `scale` property composes with the keyboard translation.
+   The desktop dock is centered by layout, independently of either transform.
    Scaling from the bottom centre keeps the safe-area anchor fixed while the
    complete shell retreats modestly toward the page centre. Logical button boxes
    grow to 50px so their 0.88 visual scale remains a real 44px hit target. */
@@ -1647,36 +1647,33 @@ body.kb-open #tabbar{translate:0 calc(100% + 24px);opacity:0;visibility:hidden;p
    the active workout's header, countdown and navigation in flow and scroll the
    exercise list between them. The tab bar's centre button extends above its box. */
 @supports (-webkit-touch-callout:none){
-  html:has(.workout-scroll),body:has(.workout-scroll){overflow:hidden;min-height:0}
-  #root:has(.workout-scroll){
-    --workout-left:max(var(--pad),env(safe-area-inset-left,0px));
-    --workout-right:max(var(--pad),env(safe-area-inset-right,0px));
-    --workout-tab-padding:8px;
-    position:fixed;inset:0 0 auto;min-height:0;display:flex;flex-direction:column;height:var(--workout-viewport-height,100dvh);
-    /* The bar's own padding already protects the bottom of its touch targets. */
-    padding-bottom:max(8px,calc(var(--sab) - var(--workout-tab-padding)));
+  /* Installed apps use the same document scroller and fixed dock as Plan. */
+  html:not([data-ios-standalone]){
+    &:has(.workout-scroll),body:has(.workout-scroll){overflow:hidden;min-height:0}
+    #root:has(.workout-scroll){
+      --workout-left:max(var(--pad),env(safe-area-inset-left,0px));
+      --workout-right:max(var(--pad),env(safe-area-inset-right,0px));
+      --workout-tab-padding:8px;
+      position:fixed;inset:0 0 auto;min-height:0;display:flex;flex-direction:column;height:var(--workout-viewport-height,100dvh);
+      /* The bar's own padding already protects the bottom of its touch targets. */
+      padding-bottom:max(8px,calc(var(--sab) - var(--workout-tab-padding)));
+    }
+    #root:has(.workout-scroll)>#app{display:flex;flex:1;min-height:0;width:100%;padding:0;animation:none}
+    #root:has(.workout-scroll) .workout-session{display:flex;flex:1;flex-direction:column;min-height:0;width:100%;overflow:visible}
+    #root:has(.workout-scroll) .workout-sticky-head{
+      position:relative;flex:none;margin:0;padding:calc(var(--sat) + 8px) var(--workout-right) 0 var(--workout-left);
+      transform:none;backface-visibility:visible;will-change:auto;
+    }
+    .workout-scroll{flex:1;min-height:0;overflow:hidden auto;overscroll-behavior:contain;padding:0 var(--workout-right) 12px var(--workout-left);scroll-padding-block:8px}
+    #root:has(.workout-scroll)>:is(#tabbar,#timer){
+      position:relative;inset:auto;flex:none;align-self:center;width:min(520px,calc(100% - 24px));
+      transform:none;translate:none;
+    }
+    #root:has(.workout-scroll)>#tabbar{margin-top:20px;padding-bottom:var(--workout-tab-padding);scale:1;transition:none}
+    body.kb-open #root:has(.workout-scroll){top:var(--workout-viewport-top,0px);height:var(--workout-viewport-height,100dvh);padding-bottom:0}
+    body.kb-open #root:has(.workout-scroll)>:is(#tabbar,#timer){display:none}
   }
-  #root:has(.workout-scroll)>#app{display:flex;flex:1;min-height:0;width:100%;padding:0;animation:none}
-  #root:has(.workout-scroll) .workout-session{display:flex;flex:1;flex-direction:column;min-height:0;width:100%;overflow:visible}
-  #root:has(.workout-scroll) .workout-sticky-head{
-    position:relative;flex:none;margin:0;padding:calc(var(--sat) + 8px) var(--workout-right) 0 var(--workout-left);
-    transform:none;backface-visibility:visible;will-change:auto;
-  }
-  .workout-scroll{flex:1;min-height:0;overflow:hidden auto;overscroll-behavior:contain;padding:0 var(--workout-right) 12px var(--workout-left);scroll-padding-block:8px}
-  #root:has(.workout-scroll)>:is(#tabbar,#timer){
-    position:relative;inset:auto;flex:none;align-self:center;width:min(520px,calc(100% - 24px));
-    transform:none;translate:none;
-  }
-  #root:has(.workout-scroll)>#tabbar{margin-top:20px;padding-bottom:var(--workout-tab-padding);scale:1;transition:none}
-  /* In an installed iOS app the reported visual height can stay shortened
-     after resume. Anchor the idle shell to the window and keep the bottom
-     safe area inside the dock so its controls clear the home indicator. */
-  html[data-ios-standalone] body:not(.kb-open) #root:has(.workout-scroll){
-    inset:0;height:auto;padding-bottom:8px;
-    --workout-tab-padding:max(8px,calc(var(--sab) - 8px));
-  }
-  body.kb-open #root:has(.workout-scroll){top:var(--workout-viewport-top,0px);height:var(--workout-viewport-height,100dvh);padding-bottom:0}
-  body.kb-open #root:has(.workout-scroll)>:is(#tabbar,#timer){display:none}
+  html[data-ios-standalone] body.kb-open #timer{display:none}
 }
 .workout-session-nav{align-items:stretch;justify-content:space-between;gap:6px}
 .workout-session-nav > button{flex:1 1 0;width:auto}
@@ -2078,7 +2075,7 @@ body.kb-open #tabbar{translate:0 calc(100% + 24px);opacity:0;visibility:hidden;p
   .cols .tiles{grid-template-columns:1fr 1fr}
   #tabbar{
     --tabbar-x-inset:10px;
-    left:50%;right:auto;bottom:16px;transform:translateX(-50%);width:520px;
+    left:0;right:0;margin-inline:auto;bottom:16px;width:520px;
     border:var(--hair) solid var(--sep-op);border-radius:var(--r-xl);
     padding:7px 10px 9px;box-shadow:0 12px 40px -10px rgba(0,0,0,.5);
   }

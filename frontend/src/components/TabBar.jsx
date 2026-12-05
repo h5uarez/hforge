@@ -50,7 +50,7 @@ export default function TabBar({ onStart }) {
       const open = !document.hidden && !!editing && visibleHeight !== null && layoutHeight - visibleHeight > 120
       document.body.classList.toggle('kb-open', open)
       const workout = document.querySelector('.workout-scroll')
-      if (workout && !open && !editing && window.scrollY && Math.abs(vv.scale - 1) < 0.01) window.scrollTo(0, 0)
+      if (workout && navigator.standalone !== true && !open && !editing && window.scrollY && Math.abs(vv.scale - 1) < 0.01) window.scrollTo(0, 0)
       if (open) style.setProperty('--workout-viewport-top', Math.max(0, vv.offsetTop) + 'px')
       else style.removeProperty('--workout-viewport-top')
       // Keep this current even before the workout route mounts.
