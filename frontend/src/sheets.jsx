@@ -1223,11 +1223,8 @@ export async function chooseDrivePlan(drive, signal, selectedId) {
   if (!raw.trim()) throw new Error(t('No plan in Drive yet'))
   const bundle = parsePlan(raw)
   if (!bundle.routineCount || bundle.dropped) throw new Error(t('Choose a valid HForge plan.'))
-  const digest = await digestText(raw)
-  if (signal.aborted) return
   drive.assertEnabled(drive.link.folder)
-  if (useStore.getState().S.driveExchange.imported === digest) throw new Error(t('This plan has already been imported'))
-  planImportSheet(bundle, { folder: drive.link.folder, owner: drive.owner, digest })
+  planImportSheet(bundle, { folder: drive.link.folder, owner: drive.owner, file: id })
 }
 
 export const planImportSheet = (bundle, driveSource) => ui().openSheet(close => <PlanImport bundle={bundle} driveSource={driveSource} close={close} />)
@@ -1243,7 +1240,7 @@ function PlanImport({ bundle, driveSource, close }) {
   const canReplace = canReplaceRoutines(bundle)
   const replace = askToReplace && canReplace && replaceSelected
   const hasSchedule = bundle.scheduledDays > 0
-  const schedule = hasSchedule && (scheduleChoice ?? replace)
+  const schedule = hasSchedule && (scheduleChoice ?? (Boolean(driveSource) || replace))
   const replaceHint = t(routines.length === 1 ? '{0} saved routine will be deleted.' : '{0} saved routines will be deleted.', routines.length)
 
   const apply = () => {
@@ -1257,11 +1254,8 @@ function PlanImport({ bundle, driveSource, close }) {
         if (driveSource) {
           if (useStore.getState().user?.id !== driveSource.owner || !s.driveExchange?.enabled || s.driveExchange.folder !== driveSource.folder)
             throw new Error(t('Drive profile changed'))
-          if (s.driveExchange.imported === driveSource.digest)
-            throw new Error(t('This plan has already been imported'))
-          s.driveExchange.imported = driveSource.digest
         }
-        mergePlan(s, bundle, { schedule, replaceRoutineIds })
+        mergePlan(s, bundle, { schedule, replaceRoutineIds, driveFile: driveSource?.file })
       }, true, { keepDraftOnError: false })
     } catch (e) {
       submitted.current = false
@@ -1274,7 +1268,7 @@ function PlanImport({ bundle, driveSource, close }) {
       return
     }
     close()
-    if (replace) offerPlanUndo(createPlanUndo(previous, S()))
+    if (replace || driveSource) offerPlanUndo(createPlanUndo(previous, S()), driveSource ? t('Plan loaded') : t('Routines replaced'))
     else toast(t('Added {0} routines to your plan', bundle.routineCount))
     nav('/plan')
   }
@@ -1310,17 +1304,17 @@ function PlanImport({ bundle, driveSource, close }) {
     </div>}
     {replace && !schedule && <p className="small muted" style={{ marginBottom: 14 }}>{t('Assignments for deleted routines will be cleared.')}</p>}
     {error && <p className="small" role="alert" style={{ color: 'var(--red)', marginBottom: 14 }}>{error}</p>}
-    <Button variant={replace ? 'danger' : 'primary'} onClick={apply} disabled={!bundle.routineCount}>{t(replace ? 'Import and replace routines' : 'Add to my plan')}</Button>
+    <Button variant={replace ? 'danger' : 'primary'} onClick={apply} disabled={!bundle.routineCount}>{t(replace ? 'Import and replace routines' : driveSource ? 'Load plan' : 'Add to my plan')}</Button>
     <div style={{ height: 8 }} />
     <Button variant="ghost" className="dim" onClick={close}>{t('Cancel')}</Button>
   </>
 }
 
-function offerPlanUndo(previousPlanFor) {
+function offerPlanUndo(previousPlanFor, message) {
   const store = useStore.getState()
   const userId = store.user?.id
   const guest = store.isGuest()
-  ui().toast(t('Routines replaced'), {
+  ui().toast(message, {
     duration: 12000,
     action: {
       label: t('Undo'),
