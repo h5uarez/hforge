@@ -9,6 +9,26 @@ import { EXDB } from './exercises.js'
 
 const KNOWN_EXERCISE = EXDB[0].id
 
+it('reapplies a Drive plan to the same routines and restores a deleted routine', () => {
+  const bundle = parsePlan({ hforge_plan: 1, routines: [
+    { id: 'm', name: 'Monday', ex: [{ id: KNOWN_EXERCISE, planNote: 'Pause' }] }
+  ], week: { 1: 'm' } })
+  const state = { routines: [{ id: 'other', name: 'Other' }], week: {} }
+  const options = { schedule: true, driveFile: 'chosen' }
+  mergePlan(state, bundle, options)
+  const monday = state.week[1]
+  state.routines[1].ex[0].planNote = 'Local change'
+  mergePlan(state, bundle, options)
+  expect(state.routines.map(r => r.id)).toEqual(['other', monday])
+  expect(state.routines[1].ex[0].planNote).toBe('Pause')
+  bundle.routines[0].ex[0].planNote = 'Updated file'
+  mergePlan(state, bundle, options)
+  expect(state.routines[1].ex[0].planNote).toBe('Updated file')
+  state.routines.pop()
+  mergePlan(state, bundle, options)
+  expect(state.week[1]).toBe(state.routines[1].id)
+})
+
 const ROUTINES = [
   { id: 'r-push', name: 'Push', ex: [{ id: 'e-bench', sets: 3, reps: 8 }] },
   { id: 'r-pull', name: 'Pull', ex: [{ id: 'e-row', sets: 3, reps: 10 }] },

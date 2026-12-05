@@ -153,7 +153,7 @@ export function canReplaceRoutines(bundle) {
  * approved in the preview and remove their schedule references. Applying the file's
  * weekly schedule makes unassigned weekdays rest days.
  */
-export function mergePlan(s, bundle, { schedule, replaceRoutineIds = [] } = {}) {
+export function mergePlan(s, bundle, { schedule, replaceRoutineIds = [], driveFile } = {}) {
   const replaceIds = new Set(replaceRoutineIds)
   if (replaceIds.size && !canReplaceRoutines(bundle)) throw new Error(t('The plan needs at least one recognized exercise to replace routines.'))
   // Prepare every definition first: invalid conditions must leave the entire profile unchanged.
@@ -179,11 +179,16 @@ export function mergePlan(s, bundle, { schedule, replaceRoutineIds = [] } = {}) 
     if (!same) customs.push({ ...clean, id: nid, custom: true })
   })
   const ridMap = new Map()
-  const routines = bundle.routines.map(r => {
-    const nid = uid()
+  const previous = driveFile ? s.routines.filter(r => r.driveFile === driveFile) : []
+  const available = new Map(previous.map(r => [r.driveRoutineKey, r.id]))
+  const routines = bundle.routines.map((r, index) => {
+    const key = r.id ? `id:${r.id}` : `index:${index}`
+    const nid = available.get(key) || uid()
+    available.delete(key)
     if (r.id) ridMap.set(r.id, nid)
     return {
       id: nid,
+      ...(driveFile ? { driveFile, driveRoutineKey: key } : {}),
       name: (typeof r.name === 'string' && r.name.trim()) || t('Shared routine'),
       emoji: r.emoji,
       ...(r.prog ? { prog: r.prog } : {}),
@@ -191,7 +196,10 @@ export function mergePlan(s, bundle, { schedule, replaceRoutineIds = [] } = {}) 
     }
   })
   s.customEx = customs
-  s.routines = [...s.routines.filter(r => !replaceIds.has(r.id)), ...routines]
+  for (const id of available.values()) replaceIds.add(id)
+  const refreshed = new Set(routines.map(r => r.id))
+  s.routines = [...s.routines.filter(r => !replaceIds.has(r.id) && !refreshed.has(r.id)), ...routines]
+  for (const id of refreshed) replaceIds.delete(id)
   if (replaceIds.size) {
     for (const key of ['week', 'dayPlan']) {
       for (const [day, id] of Object.entries(s[key] || {})) {

@@ -132,7 +132,7 @@ export function driveFiles(token) {
     },
     async readPlan({ folder, plan: defaultPlan }, plan = defaultPlan) {
       await checkFile(plan, folder)
-      return (await request(files + '/' + encodeURIComponent(plan) + '?alt=media')).text()
+      return (await request(files + '/' + encodeURIComponent(plan) + '?alt=media', { cache: 'no-store' })).text()
     },
   }
 }
