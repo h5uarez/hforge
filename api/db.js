@@ -187,6 +187,15 @@ export function createDatabase(dataDir) {
   };
 
   const store = {
+    driveGrant(uid) {
+      return db.prepare('SELECT sealed_token FROM drive_grants WHERE user_id = ?').get(uid)?.sealed_token;
+    },
+    saveDriveGrant(uid, sealed) {
+      db.prepare('INSERT INTO drive_grants VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET sealed_token = excluded.sealed_token').run(uid, sealed);
+    },
+    removeDriveGrant(uid, sealed) {
+      db.prepare('DELETE FROM drive_grants WHERE user_id = ? AND sealed_token = ?').run(uid, sealed);
+    },
     close() { db.close(); },
     transaction(fn) { return runInTransaction(fn); },
     /* Read-only introspection for tests/ops: confirms the live connection PRAGMAs

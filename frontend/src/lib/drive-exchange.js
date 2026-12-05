@@ -17,14 +17,16 @@ export function loadDriveLogin() {
   return loading
 }
 
-export function authorizeDrive(clientId) {
+export function authorizeDrive(clientId, persistent = false) {
   return new Promise((resolve, reject) => {
-    const client = window.google.accounts.oauth2.initTokenClient({
+    const oauth = window.google.accounts.oauth2
+    const options = {
       client_id: clientId, scope, include_granted_scopes: false,
-      callback: result => result.access_token ? resolve(result) : reject(new Error(result.error)),
+      callback: result => (persistent ? result.code : result.access_token) ? resolve(result) : reject(new Error(result.error)),
       error_callback: result => reject(new Error(result.type)),
-    })
-    client.requestAccessToken()
+    }
+    if (persistent) oauth.initCodeClient({ ...options, ux_mode: 'popup', select_account: true }).requestCode()
+    else oauth.initTokenClient(options).requestAccessToken()
   })
 }
 

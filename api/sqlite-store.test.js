@@ -10,6 +10,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createDatabase, importLegacyData } from './db.js';
+import { driveAuthRoutes } from './drive-auth.js';
 import {
   cancelInactivityReminder,
   claimDueInactivityReminder,
@@ -58,6 +59,40 @@ const validState = () => ({
   exWeights: {},
   bodyweight: [],
   workouts: [{ d: '2025-01-02', entries: [] }],
+});
+
+test('Drive link survives reopening, refreshes per athlete, and can be disconnected', async t => {
+  const { dir, track } = await makeTempDataDir(t);
+  const origin = 'https://hforge.example';
+  const config = {
+    origin, secret: 'test-key', clientId: 'client', clientSecret: 'test-secret',
+    readSession: req => ({ id: req.body.owner }), readBody: req => req.body,
+    json: (_res, status, data) => ({ status, data }),
+    request: async (url, { body }) => {
+      if (url.endsWith('revoke')) return Response.json({});
+      if (body.get('grant_type') === 'refresh_token') {
+        assert.equal(body.get('refresh_token'), 'renewable-test-token');
+        return Response.json({ access_token: 'renewed', expires_in: 3600 });
+      }
+      return Response.json({ scope: 'https://www.googleapis.com/auth/drive.file', access_token: 'short',
+        refresh_token: 'renewable-test-token', expires_in: 3600 });
+    },
+  };
+  let store = track(createDatabase(dir));
+  for (const id of ['a', 'b']) store.createUser({ id, name: id, created: '2026-12-05' });
+  let routes = driveAuthRoutes({ ...config, store });
+  const call = (action, owner) => routes[(action === 'status' ? 'GET' : 'POST') + ' /api/drive/' + action]({
+    headers: { origin, 'x-requested-with': 'HForge' }, body: { owner, code: 'code' },
+  });
+  assert.equal((await call('connect', 'a')).data.refresh_token, undefined);
+  assert.ok(store.driveGrant('a') && !store.driveGrant('a').includes('renewable-test-token'));
+  store = track(createDatabase(dir));
+  routes = driveAuthRoutes({ ...config, store });
+  assert.equal((await call('status', 'a')).data.connected, true);
+  assert.equal((await call('status', 'b')).data.connected, false);
+  assert.equal((await call('token', 'a')).data.access_token, 'renewed');
+  await call('disconnect', 'a');
+  assert.equal((await call('token', 'a')).data.reconnect, true);
 });
 
 test('nutrition rows are account-scoped, survive restart and roll back together on conflict', async t => {
@@ -339,6 +374,7 @@ test('secret and vapid stay as files, never as database tables or columns', asyn
   const names = tableNames(dataDir).filter(name => !name.startsWith('sqlite_') && name !== 'schema_migrations');
   assert.deepEqual(names.sort(), [
     'credentials',
+    'drive_grants',
     'inactivity_reminders',
     'invites',
     'nutrition_diary',

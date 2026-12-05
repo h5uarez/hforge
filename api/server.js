@@ -18,6 +18,7 @@ import {
 } from './inactivity-reminders.js';
 import { buildPushPayload } from './push-catalog.js';
 import { createDatabase } from './db.js';
+import { driveAuthRoutes } from './drive-auth.js';
 
 const PORT = +(process.env.PORT || 3000);
 const DATA = process.env.DATA_DIR || '/data';
@@ -299,11 +300,14 @@ setInterval(() => { for (const [k, v] of presence) if (Date.now() - v.updatedAt 
 
 /* ---------- routes ---------- */
 const routes = {
+  ...driveAuthRoutes({ store, secret: SECRET, origin: ORIGIN, clientId: process.env.GOOGLE_DRIVE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_DRIVE_CLIENT_SECRET, readSession, readBody, json }),
   'GET /api/health': async (req, res) => json(res, 200, { ok: true, users: store.countUsers() }),
 
   // Public config the login screen needs before anyone is signed in.
   'GET /api/config': async (req, res) => json(res, 200, {
     invite_only: INVITE_ONLY,
+    ...(process.env.GOOGLE_DRIVE_CLIENT_SECRET && { google_drive_persistent: true }),
     ...(process.env.GOOGLE_DRIVE_CLIENT_ID && { google_drive_client_id: process.env.GOOGLE_DRIVE_CLIENT_ID }),
   }),
 
