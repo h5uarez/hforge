@@ -103,7 +103,10 @@ export function driveFiles(token) {
           resolve(id)
         }
         const cancel = () => finish(null)
-        const dialog = new picker.PickerBuilder().setAppId(appId).setOAuthToken(token).addView(view)
+        const viewport = window.visualViewport
+        const width = Math.min(1051, Math.floor(viewport?.width || window.innerWidth))
+        const height = Math.min(650, Math.floor(viewport?.height || window.innerHeight))
+        const dialog = new picker.PickerBuilder().setSize(width, height).setAppId(appId).setOAuthToken(token).addView(view)
           .setOrigin(window.location.origin).setCallback(data => {
             if (data.action === picker.Action.PICKED || data.action === picker.Action.CANCEL) {
               finish(data.action === picker.Action.PICKED ? data.docs?.[0]?.id : null)

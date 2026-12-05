@@ -18,6 +18,51 @@ export function driveAuthRoutes({ store, secret, origin, clientId, clientSecret,
     cipher.setAuthTag(bytes.subarray(12, 28));
     return Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]).toString('utf8');
   }
+  // One short-lived picker per profile. Its callback may open in Safari while the
+  // signed-in PWA is suspended. Only the original HForge profile can collect it.
+  const picks = new Map();
+  const callback = origin + '/api/drive/picker/callback';
+  const lifetime = 10 * 60 * 1000;
+  function startPicker(uid) {
+    for (const [id, pick] of picks) {
+      if (pick.uid === uid || pick.until <= Date.now()) picks.delete(id);
+    }
+    const state = crypto.randomBytes(32).toString('base64url');
+    const verifier = crypto.randomBytes(32).toString('base64url');
+    picks.set(state, { uid, until: Date.now() + lifetime, verifier, status: 'pending' });
+    const query = new URLSearchParams({ client_id: clientId, redirect_uri: callback, response_type: 'code',
+      scope, prompt: 'consent', trigger_onepick: 'true', state, code_challenge_method: 'S256',
+      code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url') });
+    return { state, url: 'https://accounts.google.com/o/oauth2/v2/auth?' + query };
+  }
+  async function pickerCallback(req, res) {
+    const params = new URL(req.url, origin).searchParams;
+    const state = params.get('state');
+    const pick = picks.get(state);
+    let destination = '/#/plan';
+    if (pick && pick.status === 'pending' && pick.until > Date.now()) {
+      destination += '?drivePick=' + encodeURIComponent(state);
+      pick.status = 'processing';
+      try {
+        const id = params.get('picked_file_ids');
+        if (params.get('error') === 'access_denied') pick.status = 'cancelled';
+        else if (!params.get('error') && params.get('code') && /^[a-zA-Z0-9_-]{1,256}$/.test(id || '')) {
+          const result = await request('https://oauth2.googleapis.com/token', { method: 'POST',
+            body: new URLSearchParams({ grant_type: 'authorization_code', client_id: clientId, client_secret: clientSecret,
+              code: params.get('code'), redirect_uri: callback, code_verifier: pick.verifier }), signal: AbortSignal.timeout(15000) });
+          const grant = await result.json();
+          if (result.ok && grant.access_token && grant.scope?.split(' ').includes(scope)) {
+            pick.id = id;
+            pick.status = 'selected';
+          }
+        }
+      } catch { /* the original window receives the failure below */ }
+      delete pick.verifier;
+      if (pick.status === 'processing') pick.status = 'failed';
+    }
+    res.writeHead(303, { Location: destination, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    res.end();
+  }
   function route(action) {
     return async (req, res) => {
       const user = readSession(req);
@@ -29,6 +74,14 @@ export function driveAuthRoutes({ store, secret, origin, clientId, clientSecret,
       if (req.headers.origin !== origin || req.headers['x-requested-with'] !== 'HForge') return json(res, 403, { error: 'Invalid origin' });
       const body = await readBody(req);
       if (body.owner !== uid) return json(res, 409, { error: 'HForge profile changed' });
+      if (action === 'picker-start' || action === 'picker-result') {
+        res.setHeader('Cache-Control', 'no-store');
+        if (!saved) return json(res, 409, { error: 'Vuelve a conectar Google Drive', reconnect: true });
+        if (action === 'picker-start') return json(res, 200, startPicker(uid));
+        const pick = picks.get(body.state);
+        if (!pick || pick.uid !== uid || pick.until <= Date.now()) return json(res, 200, { status: 'expired' });
+        return json(res, 200, { status: pick.status, id: pick.id });
+      }
       if (action === 'disconnect') {
         if (saved) {
           const revoked = await request('https://oauth2.googleapis.com/revoke', {
@@ -69,6 +122,9 @@ export function driveAuthRoutes({ store, secret, origin, clientId, clientSecret,
     };
   }
   return {
+    'POST /api/drive/picker/start': route('picker-start'),
+    'POST /api/drive/picker/result': route('picker-result'),
+    'GET /api/drive/picker/callback': pickerCallback,
     'GET /api/drive/status': route('status'),
     'POST /api/drive/connect': route('connect'),
     'POST /api/drive/token': route('token'),
