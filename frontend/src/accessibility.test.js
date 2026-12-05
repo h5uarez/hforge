@@ -58,7 +58,7 @@ describe('mobile accessibility and layout contracts', () => {
     expect(css).toMatch(/#tabbar\{[^}]*position:fixed/)
     expect(css).toContain('bottom:calc(10px + var(--sab))')
     expect(css).toContain('z-index:50')
-    expect(css).toContain('transform:translateX(-50%)')
+    expect(css).toMatch(/#tabbar\{[^}]*left:0;right:0;margin-inline:auto/)
     expect(css).toContain('calc(100px + var(--sab))')
     expect(css).toContain('body.kb-open #tabbar')
     expect(tabs).toContain('window.visualViewport')

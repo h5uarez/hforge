@@ -6,6 +6,39 @@ const phones = [
   { name: 'compact phone', width: 375, height: 667, top: 20, bottom: 0 },
 ]
 
+test('workout navigation stays centered when scrolling down and back up', async ({ page, openApp }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+  await openApp({ route: '/workout', state: 'active' })
+  const dock = page.locator('#tabbar')
+  const checkCenter = () => expect.poll(() => dock.evaluate(el => {
+    const box = el.getBoundingClientRect()
+    return Math.abs(box.left + box.width / 2 - document.documentElement.clientWidth / 2)
+  })).toBeLessThan(1)
+  for (const width of [390, 440, 979, 1000, 1280]) {
+    await page.setViewportSize({ width, height: 720 })
+    await checkCenter()
+    const maxDrift = await dock.evaluate(async el => {
+      el.style.setProperty('transition', 'scale 150ms linear', 'important')
+      window.scrollTo(0, 350)
+      const start = performance.now()
+      let drift = 0
+      do {
+        await new Promise(resolve => requestAnimationFrame(resolve))
+        const box = el.getBoundingClientRect()
+        drift = Math.max(drift, Math.abs(box.left + box.width / 2 - document.documentElement.clientWidth / 2))
+      } while (performance.now() - start < 250)
+      return drift
+    })
+    expect(maxDrift).toBeLessThan(1)
+    await expect(dock).toHaveClass(/is-compact/)
+    await expect(dock).toHaveCSS('scale', '0.88')
+    await checkCenter()
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect(dock).not.toHaveClass(/is-compact/)
+    await checkCenter()
+  }
+})
+
 for (const phone of phones) {
   test(phone.name + ' keeps the entire workout dock usable across resume, keyboard and rotation', async ({ page, openApp }) => {
     await page.setViewportSize({ width: phone.width, height: phone.height })
@@ -30,15 +63,19 @@ for (const phone of phones) {
     }, phone)
 
     const dock = page.locator('#tabbar')
+    const planDock = await dock.boundingBox()
+    const planGap = phone.height - planDock.y - planDock.height
     await dock.getByRole('button', { name: 'Start workout', exact: true }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Start', exact: true }).click()
     await page.getByRole('button', { name: 'Start without weighing in', exact: true }).click()
     await expect(page.locator('.workout-scroll')).toBeVisible()
+    await expect(dock).toHaveCSS('position', 'fixed')
+    await expect.poll(async () => (await dock.boundingBox()).height).toBe(planDock.height)
     const field = page.locator('.workout-scroll input.weight-input').nth(1)
     const verifyDock = async (height, bottomInset) => {
       await expect(dock).toBeVisible()
       await expect.poll(() => dock.evaluate(el => Math.round(el.getBoundingClientRect().bottom)))
-        .toBe(height - 8)
+        .toBe(height - (planGap - phone.bottom + bottomInset))
       const buttons = dock.getByRole('button')
       await expect(buttons).toHaveCount(5)
       for (const button of await buttons.all()) {
@@ -70,8 +107,7 @@ for (const phone of phones) {
     await field.focus()
     await reportHeight(available - 270, 35)
     await expect(dock).toBeHidden()
-    await expect(page.locator('#root')).toHaveCSS('height', (available - 270) + 'px')
-    await expect(page.locator('#root')).toHaveCSS('top', '35px')
+    await expect(page.locator('#root')).toHaveCSS('position', 'static')
     await field.fill('72')
     await field.blur()
     await reportHeight(available)
