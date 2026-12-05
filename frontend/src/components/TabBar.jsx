@@ -44,7 +44,10 @@ export default function TabBar({ onStart }) {
       if (workout && !open && !editing && window.scrollY && Math.abs(vv.scale - 1) < 0.01) window.scrollTo(0, 0)
       if (open) style.setProperty('--workout-viewport-top', Math.max(0, vv.offsetTop) + 'px')
       else style.removeProperty('--workout-viewport-top')
-      if (open || (standalone && workout)) style.setProperty('--workout-viewport-height', `${open ? visibleHeight : layoutHeight}px`)
+      if (open || (workout && visibleHeight !== null)) {
+        const height = open ? visibleHeight : Math.max(layoutHeight, visibleHeight)
+        style.setProperty('--workout-viewport-height', `${height}px`)
+      }
       else style.removeProperty('--workout-viewport-height')
     }
     const queueSync = () => { if (frame === null) frame = requestAnimationFrame(syncViewport) }
