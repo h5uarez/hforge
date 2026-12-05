@@ -1668,6 +1668,13 @@ body.kb-open #tabbar{translate:0 calc(100% + 24px);opacity:0;visibility:hidden;p
     transform:none;translate:none;
   }
   #root:has(.workout-scroll)>#tabbar{margin-top:20px;padding-bottom:var(--workout-tab-padding);scale:1;transition:none}
+  /* In an installed iOS app the reported visual height can stay shortened
+     after resume. Anchor the idle shell to the window and keep the bottom
+     safe area inside the dock so its controls clear the home indicator. */
+  html[data-ios-standalone] body:not(.kb-open) #root:has(.workout-scroll){
+    inset:0;height:auto;padding-bottom:8px;
+    --workout-tab-padding:max(8px,calc(var(--sab) - 8px));
+  }
   body.kb-open #root:has(.workout-scroll){top:var(--workout-viewport-top,0px);height:var(--workout-viewport-height,100dvh);padding-bottom:0}
   body.kb-open #root:has(.workout-scroll)>:is(#tabbar,#timer){display:none}
 }
