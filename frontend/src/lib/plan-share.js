@@ -210,7 +210,16 @@ export function createPlanUndo(previous, imported) {
   const { routines, week, dayPlan } = previous
   const planContent = s => JSON.stringify([s.routines, s.week, s.dayPlan, s.customEx])
   const expected = planContent(imported)
-  return current => planContent(current) === expected ? { routines, week, dayPlan } : null
+  return current => {
+    if (planContent(current) !== expected) return null
+    const restored = { routines, week, dayPlan }
+    if (imported.driveExchange && current.driveExchange?.folder === imported.driveExchange.folder &&
+        current.driveExchange.imported === imported.driveExchange.imported &&
+        imported.driveExchange.imported !== previous.driveExchange?.imported) {
+      restored.driveExchange = { ...current.driveExchange, imported: previous.driveExchange?.imported }
+    }
+    return restored
+  }
 }
 
 /* ------------------------------- printable PDF ------------------------------- */

@@ -1205,9 +1205,9 @@ function PlanTools({ close }) {
   </>
 }
 
-export const planImportSheet = bundle => ui().openSheet(close => <PlanImport bundle={bundle} close={close} />)
+export const planImportSheet = (bundle, driveSource) => ui().openSheet(close => <PlanImport bundle={bundle} driveSource={driveSource} close={close} />)
 
-function PlanImport({ bundle, close }) {
+function PlanImport({ bundle, driveSource, close }) {
   const routines = useStore(s => s.S.routines)
   const askToReplace = useStore(s => s.S.askToReplaceRoutinesOnImport) && routines.length > 0
   const [replaceSelected, setReplaceSelected] = useState(false)
@@ -1228,7 +1228,16 @@ function PlanImport({ bundle, close }) {
     let saved
     try {
       const replaceRoutineIds = replace ? routines.map(r => r.id) : []
-      saved = update(s => mergePlan(s, bundle, { schedule, replaceRoutineIds }), true, { keepDraftOnError: false })
+      saved = update(s => {
+        if (driveSource) {
+          if (useStore.getState().user?.id !== driveSource.owner || s.driveExchange?.folder !== driveSource.folder)
+            throw new Error(t('Drive profile changed'))
+          if (s.driveExchange.imported === driveSource.digest)
+            throw new Error(t('This plan has already been imported'))
+          s.driveExchange.imported = driveSource.digest
+        }
+        mergePlan(s, bundle, { schedule, replaceRoutineIds })
+      }, true, { keepDraftOnError: false })
     } catch (e) {
       submitted.current = false
       setError(t('Import failed: {0}', e.message))

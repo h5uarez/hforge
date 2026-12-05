@@ -1,5 +1,18 @@
 // Spanish UI strings. Keys are the English source strings (see lib/i18n.js).
 export default {
+  "Connect Google Drive": "Conectar Google Drive",
+  "Disconnect Google Drive": "Desconectar Google Drive",
+  "Weekly exchange with Drive": "Intercambio semanal con Drive",
+  "Open athlete folder": "Abrir carpeta del atleta",
+  "Training week": "Semana de entrenamiento",
+  "Save week to Drive": "Guardar semana en Drive",
+  "Import next week from Drive": "Importar próxima semana desde Drive",
+  "No plan in Drive yet": "Todavía no hay un plan en proxima-semana.json",
+  "Check the routines and exercise IDs in the plan": "Revisa las rutinas y los identificadores de ejercicios del plan",
+  "This plan has already been imported": "Ya has importado este plan",
+  "Drive profile changed": "Ha cambiado el perfil vinculado a Drive",
+  "Drive connected": "Drive conectado",
+  "Week saved to Drive": "Semana guardada en Drive",
   "Breakfast": "Desayuno",
   "Lunch": "Comida",
   "Snack": "Merienda",

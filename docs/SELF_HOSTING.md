@@ -195,3 +195,7 @@ downloaded media are untouched.
 | Day reminder fires at the wrong time | Toggle it off and on in Settings so it re-detects your browser's timezone (also happens automatically on every app load — see section 6). |
 | Want to reset a stuck login | Delete the cookie in your browser; sessions are just signed cookies. |
 | Production image pull fails with "denied" / "unauthorized" | Use the default source-built Compose file instead (`docker compose up -d --build`). |
+
+## Google Drive (optional)
+
+Set `GOOGLE_DRIVE_CLIENT_ID` to your public web OAuth client ID and authorize the HTTPS origin of your installation in Google Cloud. Enable the Drive API. Signed-in users can connect their Google account in Settings and turn on weekly exchange. The Azure production configuration includes its registered public client ID.

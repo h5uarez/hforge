@@ -15,6 +15,7 @@ import { backupFilename, deliverExport, serializeBackup } from '../lib/export.js
 import { mergeBackupImport } from '../lib/backup-import.js'
 import { loadStarterPlan, confirmSheet } from '../sheets.jsx'
 import Icon from '../components/Icon.jsx'
+import { DriveExchange } from '../components/DriveExchange.jsx'
 import { WarmupSettingsForm } from '../components/HomeWarmup.jsx'
 import { Section, Row, SelectRow, Switch, Segmented, Button, TextField } from '../components/ui.jsx'
 
@@ -238,6 +239,7 @@ export default function Settings() {
       <Row icon="trash" iconTint="var(--red)" title={t('Reset everything')} danger onClick={() => confirmSheet({ title: t('Reset everything?'), message: t('Deletes your plan, workouts and body weight on this device. This cannot be undone.'), confirmText: t('Delete everything'), danger: true, onConfirm: () => { replaceState(Object.assign(JSON.parse(JSON.stringify(DEF)), { lang: getLang() }), true); nav('/home'); toast(t('All data reset')) } })} />
     </Section>
     <input ref={fileRef} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={doImport} />
+    {user && !MOBILE && !DEMO && <DriveExchange key={user.id} user={user} />}
 
     <div className="dim small" style={{ textAlign: 'center', marginTop: 4, lineHeight: 1.6 }}>
       <AppVersion />
