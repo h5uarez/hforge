@@ -77,7 +77,21 @@ export function driveFiles(token) {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: json,
       })
     },
-    async readPlan({ folder, plan }) {
+    async listPlans({ folder, weeks }) {
+      const completed = new Set(Object.values(weeks || {}))
+      const plans = []
+      let pageToken
+      do {
+        const query = new URLSearchParams({ q: "'" + folder.replace(/['\\]/g, '\\$&') + "' in parents and trashed = false",
+          fields: 'nextPageToken,files(id,name,mimeType)', orderBy: 'modifiedTime desc,name', pageSize: '100' })
+        if (pageToken) query.set('pageToken', pageToken)
+        const page = await (await request(files + '?' + query)).json()
+        plans.push(...page.files.filter(f => !completed.has(f.id) && (f.mimeType === 'application/json' || /\.json$/i.test(f.name))))
+        pageToken = page.nextPageToken
+      } while (pageToken)
+      return plans
+    },
+    async readPlan({ folder, plan: defaultPlan }, plan = defaultPlan) {
       await checkFile(plan, folder)
       return (await request(files + '/' + encodeURIComponent(plan) + '?alt=media')).text()
     },

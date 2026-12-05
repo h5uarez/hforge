@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect } from 'react'
 import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import { Capacitor } from '@capacitor/core'
 import { useStore } from './store/useStore.js'
+import { DriveProvider } from './components/DriveProvider.jsx'
 import { useUI } from './store/useUI.js'
 import { bindUI, Skeleton } from './components/ui.jsx'
 import { resolveAccent, resolveDefaultAccent } from './lib/format.js'
@@ -155,7 +156,7 @@ function Shell() {
   if (!ready && !authed) return <div id="app" aria-busy="true"><BootSkeleton /></div>
 
   return (
-    <>
+    <DriveProvider key={user?.id || 'guest'} user={user}>
       {/* keyed on the route: a view that throws is contained, and switching tabs
           re-mounts the boundary, so the tab bar is always a way out */}
       <div id="app" className="vfade" key={loc.pathname}>
@@ -189,7 +190,7 @@ function Shell() {
       <InactivityReminder />
       <Modals />
       <Toast />
-    </>
+    </DriveProvider>
   )
 }
 
