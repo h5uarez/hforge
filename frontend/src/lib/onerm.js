@@ -1,11 +1,16 @@
 // Estimated one-rep max (issue #18).
-import { projectSideSet, weightOfSet } from './history.js'
+import { hasBothSides, isBw, modeOf } from './history.js'
+import { rirOf } from './effort.js'
 import { chartTimestamp, workoutChartPoint } from './workout-time.js'
-//
-// Deliberately knows nothing about the exercise database: an estimate needs a weight AND a
-// rep count, and only reps-mode sets carry both. Cardio sets ({min, speed}) and timed sets
-// ({sec, w}) therefore drop out of every scan here on their own — there is no exercise-type
-// check to keep in sync.
+import { canonicalExerciseId } from './exercise-ids.js'
+
+// Only movements whose log records added load, never assisted or machine variants.
+const fullBodyLifts = new Set([
+  '1B2B1E7C', '729237D1', '29083183', '023943F1', '7C50F118', '5F09F0FC', 'EE2938D1',
+  '6FCD7755', '29472BE1', '28BB4A95', '10347BAC',
+])
+export const usesSessionWeight = id => fullBodyLifts.has(canonicalExerciseId(id))
+export const validBodyweight = bw => Number.isFinite(bw) && bw > 0
 //
 // Formulas are the usual submaximal-load estimators. Epley is the default because it is the
 // one most lifters have seen; all of them agree closely at low reps and diverge as reps rise,
@@ -76,21 +81,39 @@ export function estimateRMTable(oneRm) {
 // Best estimate out of one workout entry's completed sets.
 // `topW` is ignored on purpose: it records the working weight a user confirmed after the
 // exercise, with no rep count attached, so it cannot produce an estimate.
-export function bestSetOf(entry, formula = DEFAULT_FORMULA) {
+export function bestSetOf(entry, formula = DEFAULT_FORMULA, { side, adjust = false, bilateralOnly = false, bw, bodyweightMode } = {}) {
+  const cfg = { ...entry?.target, id: entry?.id }
+  // Added weight alone isn't the resistance moved in a bodyweight exercise.
+  const weighted = usesSessionWeight(cfg.id)
+  if (modeOf(cfg) !== 'reps' || (weighted ? !validBodyweight(bw) : isBw(cfg))) return null
+  if (bodyweightMode != null && isBw(cfg) !== bodyweightMode) return null
   let best = null
   ;(entry?.sets || []).forEach(raw => {
-    const s = projectSideSet(raw)
-    if (!s.done) return
-    const weight = weightOfSet(raw)
-    const est = estimate1RM(weight, s.r, formula)
-    if (est !== null && (!best || est > best.est)) best = { est, w: Number(weight), r: Math.round(Number(s.r)) }
+    const split = hasBothSides(raw)
+    if (split ? bilateralOnly : side || cfg.side) return
+    for (const key of split ? (side ? [side] : ['left', 'right']) : [null]) {
+      const s = key ? raw[key] : raw
+      if (!s?.done || !Number.isInteger(s.r) || s.r < 1 || s.r > REP_CAP || !Number.isFinite(s.w)) continue
+      const rir = adjust ? rirOf(s) : 0
+      if (!Number.isFinite(rir) || rir < 0 || rir > 5) continue
+      if (s.w < 0) continue
+      const load = weighted ? bw + s.w : s.w
+      const est = estimate1RM(load, Math.min(REP_CAP, s.r + rir), formula)
+      if (est !== null && (!best || est > best.est)) {
+        best = {
+          est, w: load, r: s.r,
+          ...(weighted && { bw, added: s.w, estimatedAdded: Math.round((est - bw) * 10) / 10 }),
+          ...(key && { side: key }), ...(adjust && { rir }),
+        }
+      }
+    }
   })
   return best
 }
 
 // One point per workout in which the exercise produced an estimate — feeds the trend chart.
 // Chronological, matching the order workouts are appended in.
-export function e1rmSeries(S, exId, formula = DEFAULT_FORMULA) {
+export function e1rmSeries(S, exId, formula = DEFAULT_FORMULA, options) {
   const pts = []
   const workouts = (S.workouts || []).map((workout, index) => ({ workout, index })).sort((a, b) => {
     const day = String(a.workout.d || '').localeCompare(String(b.workout.d || ''))
@@ -104,10 +127,13 @@ export function e1rmSeries(S, exId, formula = DEFAULT_FORMULA) {
     // strongest estimate from every matching occurrence.
     const entries = (w.entries || []).filter(e => e.id === exId)
     const best = entries.reduce((winner, entry) => {
-      const candidate = bestSetOf(entry, formula)
+      const candidate = bestSetOf(entry, formula, { ...options, bw: w.bw })
       return candidate && (!winner || candidate.est > winner.est) ? candidate : winner
     }, null)
-    if (best) pts.push(workoutChartPoint(w, best.est, { w: best.w, r: best.r }))
+    if (best) {
+      const { est, ...source } = best
+      pts.push(workoutChartPoint(w, est, source))
+    }
   })
   return pts
 }
@@ -115,15 +141,19 @@ export function e1rmSeries(S, exId, formula = DEFAULT_FORMULA) {
 // All-time best estimate for an exercise, with the set and date it came from — the source
 // matters, because "142.5 kg est. from 100×10" is a very different claim from "from 140×1".
 export function best1RM(S, exId, formula = DEFAULT_FORMULA) {
+  return bestEstimate(e1rmSeries(S, exId, formula))
+}
+
+export function bestEstimate(points) {
   let best = null
-  e1rmSeries(S, exId, formula).forEach(p => { if (!best || p.y > best.est) best = { est: p.y, w: p.w, r: p.r, d: p.d, t: p.t } })
+  points.forEach(({ y, ...source }) => { if (!best || y > best.est) best = { est: y, ...source } })
   return best
 }
 
 // Did this workout beat every estimate that came before it? Used for the finish summary,
 // so it compares against history that does not yet contain `w`.
-export function is1RMRecord(S, exId, entry, formula = DEFAULT_FORMULA) {
-  const now = bestSetOf(entry, formula)
+export function is1RMRecord(S, exId, entry, formula = DEFAULT_FORMULA, bw) {
+  const now = bestSetOf(entry, formula, { bw })
   if (!now) return null
   const prev = best1RM(S, exId, formula)
   return !prev || now.est > prev.est ? { ...now, prev: prev ? prev.est : 0 } : null

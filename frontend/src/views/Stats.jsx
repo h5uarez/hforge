@@ -4,15 +4,16 @@ import { useStore } from '../store/useStore.js'
 import { EXIDX, exerciseName } from '../lib/exercises.js'
 import { lastBW, streakWeeks, setLabel, modeOf, effortOf } from '../lib/history.js'
 import { fmtNum, fmtDate, fmtVol, todayISO, weekKey } from '../lib/format.js'
-import { t } from '../lib/i18n.js'
+import { t, sideLabel } from '../lib/i18n.js'
 import { bwSheet, goalSheet, calendarSheet, workoutDetailSheet, WorkoutRow, bwDeltaColor } from '../sheets.jsx'
 import LineChart from '../components/LineChart.jsx'
 import Heatmap from '../components/Heatmap.jsx'
 import Icon from '../components/Icon.jsx'
 import BodyMap, { BodyMapLegend } from '../components/BodyMap.jsx'
 import { loadOfWorkouts, rankOf, MUSCLE_NAME } from '../lib/muscles.js'
-import { e1rmSeries, best1RM } from '../lib/onerm.js'
-import { projectSideSet, weightOfSet } from '../lib/history.js'
+import { easierWork, muscleWeeks, rangeStart, repRecords, repTargets } from '../lib/progress.js'
+import { e1rmSeries, bestEstimate, usesSessionWeight, validBodyweight } from '../lib/onerm.js'
+import { projectSideSet, weightOfSet, hasBothSides, isBw } from '../lib/history.js'
 import { workoutChartPoint } from '../lib/workout-time.js'
 import {
   hasEffort, displayScale, scaleName, toScale, avgRir, effortSummary, effortWeeks,
@@ -27,6 +28,43 @@ const sentenceCaseFirst = value => String(value ?? '').replace(/\p{L}/u, char =>
 
 // Which muscles the training in a window actually hit — and, the point of the card,
 // which ones it keeps missing. Shading is relative within the window (lib/muscles.js).
+function WeeklySets({ workouts, hard }) {
+  const weeks = muscleWeeks(workouts, todayISO(), hard ? isHardSet : null)
+  const rows = [...new Set(weeks.flatMap(w => Object.keys(w.load)))]
+    .sort((a, b) => (weeks[0].load[b] || 0) - (weeks[0].load[a] || 0))
+  if (!rows.length) return null
+  return <details className="progress-extra">
+    <summary>{hard ? t('Weekly hard sets') : t('Weekly sets by muscle')}</summary>
+    <div className="small muted">{t('Weeks start on Monday. Current week in progress.')}</div>
+    <table className="progress-table tnum">
+      <thead><tr><th>{t('Muscle')}</th>{weeks.map((w, i) => <th key={w.d}>{i ? fmtDate(w.d) : t('Now')}</th>)}</tr></thead>
+      <tbody>{rows.map(m => <tr key={m}><th scope="row">{t(MUSCLE_NAME[m])}</th>
+        {weeks.map(w => <td key={w.d}>{fmtNum(w.load[m] || 0)}</td>)}</tr>)}</tbody>
+    </table>
+    <div className="small muted">{t('Weighted sets like the map. Primary 1, secondary 0.4. Unilateral pairs count once.')}</div>
+  </details>
+}
+
+function RepBests({ points, weighted, unit }) {
+  const records = repRecords(points, weighted)
+  if (!records.size) return null
+  return <details className="progress-extra">
+    <summary>{weighted ? t('Added load records') : t('Rep records')}</summary>
+    <div className="small muted">{t('Highest load completed at exactly these reps in this period.')}</div>
+    <table className="progress-table tnum">
+      <thead><tr><th>{t('Reps')}</th><th>{weighted ? t('Added load') : t('Weight')} · {unit}</th>
+        {weighted && <th>{t('Total')} · {unit}</th>}<th>{t('Date')}</th></tr></thead>
+      <tbody>{repTargets.map(r => {
+        const rec = records.get(r)
+        return <tr key={r}><th scope="row">{r}</th>
+          <td>{rec ? (weighted ? '+' : '') + fmtNum(rec.w) : '–'}</td>
+          {weighted && <td>{validBodyweight(rec?.bw) ? fmtNum(rec.bw + rec.w) : '–'}</td>}
+          <td>{rec ? fmtDate(rec.d) + ' ’' + rec.d.slice(2, 4) : '–'}</td></tr>
+      })}</tbody>
+    </table>
+  </details>
+}
+
 function MuscleBalance({ S }) {
   const [win, setWin] = useState(7)
   const [hard, setHard] = useState(false)
@@ -78,6 +116,7 @@ function MuscleBalance({ S }) {
           ? t('Every muscle group got at least one hard set in this period.')
           : t('Every muscle group got some work in this period.')}</div>}
     </> : <div className="muted small">{t('No workouts in this period yet.')}</div>}
+    <WeeklySets workouts={S.workouts} hard={on} />
   </div>
 }
 
@@ -121,7 +160,7 @@ function EffortCard({ S }) {
       </div>}
       {pts.length > 1 && <>
         <h4 className="sec" style={{ marginTop: 12 }}>{t('Week by week')}</h4>
-        <div className="chart"><LineChart points={pts} h={140} unit={hd} color="var(--yellow)" invert={kind === 'rir'} /></div>
+        <div className="chart"><LineChart key={win} points={pts} h={140} unit={hd} color="var(--yellow)" invert={kind === 'rir'} /></div>
       </>}
       <h4 className="sec" style={{ marginTop: 12 }}>{t('Where the sets land')}</h4>
       {hist.map(b => <div key={b.rir} className="mrow effort">
@@ -162,49 +201,64 @@ export default function Stats() {
 
   const exHist = [...new Set(S.workouts.flatMap(w => w.entries.map(e => e.id)))].filter(id => EXIDX[id]).sort((a, b) => exerciseName(EXIDX[a]).localeCompare(exerciseName(EXIDX[b])))
   const curEx = exId && exHist.includes(exId) ? exId : exHist[0] || null
-  // How this exercise was logged most recently decides what the curve means: top weight,
-  // longest hold or top speed. Sets logged in another mode lack the field and score 0, so a
-  // switched exercise drops its old points instead of mixing seconds into a weight chart.
-  const curMode = curEx ? (() => {
-    for (let i = S.workouts.length - 1; i >= 0; i--) {
-      const en = S.workouts[i].entries.find(e => e.id === curEx)
-      if (en) return modeOf({ ...(en.target || {}), id: curEx })
-    }
-    return modeOf({ id: curEx })
-  })() : 'reps'
+  const [selectedSide, setSelectedSide] = useState('left')
+  const [adjust, setAdjust] = useState(false)
+  const [months, setMonths] = useState(0)
+  const today = todayISO()
+  const since = rangeStart(today, months)
+  const sessions = curEx ? S.workouts.map(w => ({
+    w, entries: w.entries.filter(e => e.id === curEx && e.sets.some(s =>
+      hasBothSides(s) ? s.left.done || s.right.done : s.done))
+  })).filter(p => p.entries.length).sort((a, b) =>
+    a.w.d.localeCompare(b.w.d) || (a.w.start || 0) - (b.w.start || 0)) : []
+  const visible = sessions.filter(({ w }) => w.d >= since && w.d <= today)
+  const latest = (visible.at(-1) ?? sessions.at(-1))?.entries.at(-1)
+  const weighted = usesSessionWeight(curEx)
+  const config = { ...latest?.target, id: curEx }
+  const curMode = modeOf(config)
   const curCardio = curMode === 'cardio'
   const curTimed = curMode === 'time'
-  const metric = raw => { const s = projectSideSet(raw); return curCardio ? (s.speed || 0) : curTimed ? (s.sec || 0) : weightOfSet(raw) }
+  const split = curMode === 'reps' && latest?.sets.some(hasBothSides)
+  const side = split ? selectedSide : null
   const exUnit = curCardio ? 'km/h' : curTimed ? 's' : S.unit
-  let exPts = [], exList = [], exBest = 0
-  if (curEx) {
-    S.workouts.forEach(w => {
-      const en = w.entries.find(e => e.id === curEx)
-      if (en) { const sets = en.sets.map(projectSideSet).filter(s => s.done); const mx = Math.max(0, ...sets.map(metric), curCardio || curTimed ? 0 : (en.topW || 0)); if (mx > 0) { exPts.push(workoutChartPoint(w, mx, { sets, target: en.target })); if (mx > exBest) exBest = mx } }
-    })
-    exList = exPts.slice(-5).reverse()
+  const exPts = []
+  let exBest = 0
+  for (const { w, entries } of visible) {
+    const sets = entries.filter(e => modeOf({ ...e.target, id: curEx }) === curMode &&
+      isBw({ ...e.target, id: curEx }) === isBw(config)).flatMap(e => e.sets)
+      .map(s => hasBothSides(s) ? (side ? s[side] : null) : side ? null : s)
+      .filter(s => s?.done)
+    if (!sets.length) continue
+    const mx = Math.max(0, ...sets.map(s => curCardio ? s.speed || 0 : curTimed ? s.sec || 0 : weightOfSet(s)))
+    exPts.push(workoutChartPoint(w, mx, { sets, target: config, bw: w.bw }))
+    exBest = Math.max(mx, exBest)
   }
-  // Estimated 1RM (issue #18) — only reps-mode training produces one, so cardio and timed
-  // work simply have no points and the toggle stays hidden.
-  const e1Pts = curEx ? e1rmSeries(S, curEx) : []
-  const e1Best = curEx ? best1RM(S, curEx) : null
+  const canEstimate = curMode === 'reps' && (weighted || !isBw(config))
+  const history = { workouts: visible.map(({ w }) => w) }
+  const opts = { side, bilateralOnly: !side, bodyweightMode: isBw(config) }
+  const rawPoints = canEstimate ? e1rmSeries(history, curEx, undefined, opts) : []
+  const adjusted = rawPoints.length ? e1rmSeries(history, curEx, undefined, { ...opts, adjust: true }) : []
+  const easier = canEstimate ? easierWork(exPts, weighted) : null
+  const missingBW = weighted && exPts.some(p => !validBodyweight(p.bw))
+  const useAdjusted = adjust && adjusted.length > 0
+  const e1Pts = useAdjusted ? adjusted : rawPoints
+  const e1Best = bestEstimate(e1Pts)
   const showE1 = e1Pts.length > 0
   // Effort on this exercise, per session. It rides on the top-set curve as well as having a
   // curve of its own, because the two only mean something together: the same weight moved
   // with more left in the tank is progress a weight-only chart draws as a flat line.
   const exRir = exPts.map(p => avgRir(p.sets))
-  const showEff = exRir.filter(v => v != null).length >= 3
+  const showEff = exRir.some(v => v != null)
   const effPts = exPts.map((p, i) => (exRir[i] == null ? null : { t: p.t, y: toScale(kind, exRir[i]), d: p.d })).filter(Boolean)
   const onE1 = showE1 && exMetric === 'e1rm'
   const onEff = showEff && exMetric === 'effort'
+  const exList = (onE1 ? e1Pts : onEff ? exPts.filter((_, i) => exRir[i] != null) : exPts).slice(-5).reverse()
   const scrolled = useScrolled()
   const topPts = exPts.map((p, i) => ({
     t: p.t, y: p.y, d: p.d,
-    // 0 RIR (nothing left) is a full dot, 4+ a faint one; unrated sessions keep the plain line.
-    m: exRir[i] == null ? null : 1 - Math.min(4, Math.max(0, exRir[i])) / 4,
     note: exRir[i] == null ? undefined : hd + ' ' + fmtNum(toScale(kind, exRir[i]))
   }))
-  const exOpts = [{ value: 'top', label: t('Top set') }]
+  const exOpts = [{ value: 'top', label: weighted ? t('Added load') : t('Top set') }]
   if (showE1) exOpts.push({ value: 'e1rm', label: t('Est. 1RM') })
   if (showEff) exOpts.push({ value: 'effort', label: t('Effort') })
 
@@ -238,7 +292,7 @@ export default function Stats() {
         </div>
         <Segmented className="seg-range" value={range} onChange={setRange}
           options={[{ value: 30, label: '1M' }, { value: 90, label: '3M' }, { value: 365, label: '1Y' }, { value: 0, label: t('All') }]} />
-        <div className="chart"><LineChart points={bwPts} h={160} unit={S.unit} goal={S.targetW} /></div>
+        <div className="chart"><LineChart key={range} points={bwPts} h={160} unit={S.unit} goal={S.targetW} /></div>
       </div>
 
       <div className="card exercise-progress">
@@ -248,24 +302,55 @@ export default function Stats() {
             <SelectRow className="exercise-progress-row" title={t('Exercise')} sheetTitle={t('Exercise progress')} value={curEx} onChange={setExId} searchable tall
               options={exHist.map(id => ({ value: id, label: sentenceCaseFirst(exerciseName(EXIDX[id])) }))} />
           </div>
+          <Segmented className="seg-range period-filter" value={months} onChange={setMonths}
+            options={[1, 3, 6, 12, 0].map(value => ({ value, label: value ? value + 'M' : t('All') }))} />
+          {split && <Segmented className="seg-range" value={selectedSide} onChange={setSelectedSide}
+            options={['left', 'right'].map(value => ({ value, label: sideLabel(value).name }))} />}
+          {exPts.length === 0 ? <div className="muted small" style={{ marginTop: 16 }}>{t('No workouts in this period yet.')}</div> : <>
           {exOpts.length > 1 && <Segmented className="seg-range" value={onEff ? 'effort' : onE1 ? 'e1rm' : 'top'} onChange={setExMetric} options={exOpts} />}
+          {onE1 && <div className="small muted" style={{ marginTop: 8 }}>
+            {adjusted.length > 0 && <label className="row" style={{ gap: 8, minHeight: 40 }}>
+              <input type="checkbox" checked={useAdjusted} onChange={e => setAdjust(e.target.checked)} />
+              {t('Adjust for logged RPE/RIR')}
+            </label>}
+            {useAdjusted ? t('Epley with reserve, capped at 12 reps. Rated sets only.') : t('Epley, 1–12 reps. No effort adjustment.')}
+          </div>}
           <div className="chart">
             {onEff
               ? <LineChart points={effPts} h={150} unit={hd} color="var(--yellow)" invert={kind === 'rir'} />
-              : <LineChart points={onE1 ? e1Pts.map(p => ({ t: p.t, y: p.y, d: p.d })) : topPts} h={150} unit={exUnit} color="var(--blue)" />}
+              : <LineChart points={onE1 ? e1Pts.map(p => ({ ...p, note: weighted ? t('Added') + ' +' + fmtNum(p.estimatedAdded) + ' ' + S.unit : fmtNum(p.w) + ' × ' + p.r })) : topPts} h={150} unit={exUnit} color="var(--blue)" />}
           </div>
-          <div style={{ marginTop: 8 }}>{exList.map((p, i) => <div key={i} className="ex-hist-row small" style={{ padding: '6px 0', borderBottom: 'var(--hair) solid var(--sep)' }}>
-            <span className="muted ex-hist-date tnum">{fmtDate(p.d, true)}</span><span className="ex-sets tnum">{p.sets.map((s, j) => <span key={j} className="ex-set">{setLabel(curEx, s, p.target)}</span>)}</span></div>)}</div>
-          <div className="small dim ex-note" style={{ marginTop: 8 }}>
-            {onEff ? t('Average effort per workout') : onE1 ? t('Estimated 1RM per workout') : curCardio ? t('Top speed per workout') : curTimed ? t('Longest hold per workout') : t('Best set weight per workout')}
-            {onEff ? '' : <> · {t('Best:')}{' '}<b className="accent">{fmtNum(onE1 ? e1Best.est : exBest)} {onE1 ? S.unit : exUnit}</b></>}
+          <div className="small muted ex-note">
+            {onE1 && weighted ? t('Estimated total 1RM') : onEff ? t('Average effort per workout') : curCardio ? t('Top speed per workout') : curTimed ? t('Longest hold per workout') : weighted ? t('Added load') : t('Best set weight per workout')}
+            {!onEff && <> · {t('Best in period')} <b className="accent">{fmtNum(onE1 ? e1Best.est : exBest)} {exUnit}</b></>}
           </div>
-          {onE1 && <div className="small dim ex-note" style={{ marginTop: 4 }}>
-            {t('Best estimate from {0} on {1} — an estimate, not a tested max.', fmtNum(e1Best.w) + ' ' + S.unit + ' × ' + e1Best.r, fmtDate(e1Best.d, true))}
+          {onE1 && <div className="small muted ex-note">
+            {fmtDate(e1Best.d)} · {fmtNum(e1Best.w)} {S.unit} × {e1Best.r}
+            {useAdjusted && ' · ' + hd + ' ' + fmtNum(toScale(kind, e1Best.rir))}
+            {weighted && <> · {t('Estimated added load')} <b>+{fmtNum(e1Best.estimatedAdded)} {S.unit}</b></>}
           </div>}
-          {!onEff && !onE1 && showEff && <div className="small dim ex-note" style={{ marginTop: 4 }}>
-            {t('A fuller dot means less left in the tank — the same weight at a lower {0} is progress the line alone does not show.', hd)}
+          {missingBW && <div className="small muted ex-note">{t('Sessions without body weight are excluded from 1RM.')}</div>}
+          {!weighted && !onEff && curMode === 'reps' && isBw(config) && <div className="small dim ex-note">{t('Added load only. No 1RM from added load alone.')}</div>}
+
+          {easier && <div className="progress-insight small">
+            <b>{t('Same work, less effort')}</b>
+            <div>{weighted ? '+' : ''}{fmtNum(easier.w)} {S.unit} × {easier.r} · {hd} {fmtNum(toScale(kind, easier.from))} → {fmtNum(toScale(kind, easier.to))}</div>
+            <div className="muted">{fmtDate(easier.d)} → {fmtDate(exPts.at(-1).d)} · {easier.n === 1 ? t('1 set') : t('{0} sets', easier.n)}</div>
           </div>}
+          <details className="progress-extra">
+            <summary>{t('Session details')} · {exList.length}</summary>
+            {exList.map((p, i) => <div key={i} className="ex-hist-row small" style={{ padding: '7px 0' }}>
+              <span className="muted ex-hist-date tnum">{fmtDate(p.d, true)}</span>
+              <span className="ex-sets tnum">{onE1 ? <span>
+                {weighted ? '(' + fmtNum(p.bw) + ' + ' + fmtNum(p.added) + ')' : fmtNum(p.w)} × {p.r}
+                {p.rir != null && ' · ' + hd + ' ' + fmtNum(toScale(kind, p.rir))} → <b>{fmtNum(p.y)} {S.unit}</b>
+                {weighted && <><br /><span className="muted">{t('Estimated added load')} +{fmtNum(p.estimatedAdded)} {S.unit}</span></>}
+              </span> : onEff ? <b>{hd} {fmtNum(toScale(kind, avgRir(p.sets)))}</b>
+                : p.sets.map((s, j) => <span key={j} className="ex-set">{setLabel(curEx, s, p.target)}</span>)}</span>
+            </div>)}
+          </details>
+          {canEstimate && <RepBests points={exPts} weighted={weighted} unit={S.unit} />}
+          </>}
         </> : <><div className="muted small">{t('Finish your first workout to see progress curves here.')}</div>
           <Button variant="tinted" size="sm" icon="play" style={{ marginTop: 12 }} onClick={() => nav('/workout')}>{t('Start your first workout')}</Button></>}
       </div>

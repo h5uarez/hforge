@@ -1716,14 +1716,24 @@ body.kb-open #tabbar{translate:0 calc(100% + 24px);opacity:0;visibility:hidden;p
 .chart svg{display:block;width:100%;max-width:100%;height:auto}
 .chart-i{position:relative;touch-action:pan-y;width:100%;min-width:0;max-width:100%}
 .card,.sect-b{min-width:0}
-/* left/top are written by LineChart after measuring the label, so it can never be
-   pushed under the `.chart` clip at either edge — hence no offset here. */
-.ctip{
-  position:absolute;left:0;top:0;background:var(--surface-2);
-  border-radius:8px;padding:4px 10px;font-size:12px;font-weight:500;white-space:nowrap;
-  max-width:calc(100% - 8px);overflow:hidden;text-overflow:ellipsis;
-  pointer-events:none;box-shadow:0 6px 18px -4px rgba(0,0,0,.4);
-}
+.chart-chip{position:absolute;top:3px;left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;background:var(--surface-2);border-radius:8px;padding:4px 8px}
+.chart-reading{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:54px;padding:4px 0 8px}
+.chart-reading>div{display:grid;min-width:0;gap:2px;overflow-wrap:anywhere}
+.chart-reading>div+div{text-align:right}
+.chart-reading b{font-size:21px;letter-spacing:-.4px}
+.chart-reading span{font-size:12px;color:var(--label-2)}
+.chart-i svg:focus-visible{outline:2px solid var(--acc);outline-offset:-2px;border-radius:10px}
+.progress-extra{border-top:var(--hair) solid var(--sep);margin-top:12px}
+.progress-extra summary{padding:14px 0 8px;min-height:44px;cursor:pointer;font-size:14px;font-weight:600}
+.progress-table{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed;margin:8px 0}
+.progress-table td,.progress-table th{padding:8px 2px;text-align:right;overflow-wrap:anywhere;border-bottom:var(--hair) solid var(--sep)}
+.progress-table th{font-weight:500;color:var(--label-2)}
+.progress-table th:first-child{text-align:left;width:30%}
+.progress-table td:nth-child(2){font-weight:600;color:var(--acc)}
+.progress-insight{margin-top:10px;padding:12px;border-radius:12px;background:var(--acc-soft);line-height:1.55}
+.progress-insight b{color:var(--acc)}
+.exercise-progress .ex-note{margin-top:6px;line-height:1.45}
+.period-filter button{padding-inline:2px}
 
 /* --- activity heatmap --- */
 .hm-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:2px}
@@ -1792,6 +1802,12 @@ body.kb-open #tabbar{translate:0 calc(100% + 24px);opacity:0;visibility:hidden;p
 .mrow.effort .v{min-width:88px}
 /* --- exercise history rows (Stats): date left, sets as wrapping chips ---
    Replaces the old join('  ') single-line span that overflowed at 320-430px. */
+.last-sides{margin:8px 0}
+.last-sides table{width:100%;table-layout:fixed;border-collapse:collapse;margin-top:4px}
+.last-sides th,.last-sides td{text-align:left;padding:4px 2px;overflow-wrap:anywhere}
+.last-sides th{color:var(--muted);font-weight:600}
+.last-sides th:first-child{width:24px}
+.last-sides td{border-top:var(--hair) solid var(--sep)}
 .ex-hist-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0}
 .ex-hist-date{flex:none;min-width:0}
 .ex-sets{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 8px;min-width:0;max-width:100%;text-align:right;font-variant-numeric:tabular-nums}

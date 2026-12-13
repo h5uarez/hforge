@@ -152,7 +152,7 @@ describe('bestSetOf', () => {
 
   it('uses both explicit side values without doubling the set', () => {
     const best = bestSetOf({ id: 'x', sets: [{ left: { w: 100, r: 5, done: true }, right: { w: 100, r: 5, done: true } }] })
-    expect(best).toEqual({ est: 133.3, w: 100, r: 10 })
+    expect(best).toEqual({ est: 116.7, w: 100, r: 5, side: 'left' })
   })
 
   it('ignores topW, which carries no rep count', () => {
@@ -171,12 +171,34 @@ describe('bestSetOf', () => {
     expect(bestSetOf({ sets: [] })).toBeNull()
   })
 
-  it('uses the heaviest explicit side load without fabricating an aggregate load', () => {
+  it('keeps each side’s own load and reps, including effort and partial sets', () => {
+    const entry = { id: 'x', target: { side: true }, sets: [{
+      left: { w: 20, r: 10, done: true, rpe: 8 },
+      right: { w: 22.5, r: 8, done: true, rir: 1 },
+    }] }
+    const state = { workouts: [{ d: '2026-10-10', entries: [entry] }] }
+    expect(e1rmSeries(state, 'x', 'epley', { side: 'left' })[0]).toMatchObject({ y: 26.7, side: 'left' })
+    expect(e1rmSeries(state, 'x', 'epley', { side: 'right', adjust: true })[0]).toMatchObject({ y: 29.3, rir: 1 })
+    expect(bestSetOf(entry, 'epley', { side: 'left', adjust: true }).est).toBe(28)
+    entry.sets[0].right.done = false
+    expect(bestSetOf(entry).side).toBe('left')
+    expect(bestSetOf(entry, 'epley', { side: 'right' })).toBeNull()
+  })
+
+  it('excludes ambiguous totals, added load alone, unrated adjusted sets and excessive reps', () => {
+    const sets = [{ w: 20, r: 8, done: true }]
+    expect(bestSetOf({ sets, target: { side: true } })).toBeNull()
+    expect(bestSetOf({ sets, target: { bodyweight: true } })).toBeNull()
+    expect(bestSetOf({ sets }, 'epley', { adjust: true })).toBeNull()
+    expect(bestSetOf({ sets: [{ w: 20, r: 13, done: true, rir: 1 }] }, 'epley', { adjust: true })).toBeNull()
+  })
+
+  it('never pairs the heaviest side with summed reps', () => {
     const set = {
       left: { w: 80, r: 5, done: true },
       right: { w: 90, r: 5, done: true },
     }
-    expect(bestSetOf({ id: 'x', sets: [set] })).toEqual({ est: 120, w: 90, r: 10 })
+    expect(bestSetOf({ id: 'x', sets: [set] })).toEqual({ est: 105, w: 90, r: 5, side: 'right' })
     expect(set.w).toBeUndefined()
   })
 })
