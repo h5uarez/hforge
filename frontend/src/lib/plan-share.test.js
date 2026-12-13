@@ -4,7 +4,7 @@
 // those routines reference. Workouts and private settings never cross the share
 // boundary.
 import { describe, it, expect } from 'vitest'
-import { buildPlanBundle, parsePlan, mergePlan, createPlanUndo, planPrintHTML } from './plan-share.js'
+import { sideEstimate, buildPlanBundle, parsePlan, mergePlan, createPlanUndo, planPrintHTML } from './plan-share.js'
 import { EXDB } from './exercises.js'
 
 const KNOWN_EXERCISE = EXDB[0].id
@@ -185,6 +185,31 @@ describe('programmedEffort round-trip (Phase 2)', () => {
     expect(result.routines).toBe(1)
     expect(target.routines[0].ex[0]).not.toHaveProperty('programmedEffort')
   })
+})
+
+it('preserves independent hints and leaves unknown sides blank', () => {
+  const pairs = [{ left: 0, right: 12.5 }, { left: 10, right: null }]
+  const ex = { id: KNOWN_EXERCISE, side: true, sets: 2, reps: 12, estimatedWeightBySetAndSide: pairs }
+  const state = { routines: [{ id: 'legs', name: 'Legs', ex: [ex] }], week: {}, customEx: [] }
+  const target = { routines: [], week: {}, customEx: [] }
+  mergePlan(target, parsePlan(JSON.stringify(buildPlanBundle(state))))
+  const cfg = target.routines[0].ex[0]
+  expect(cfg).toMatchObject(ex)
+  expect(cfg).not.toHaveProperty('weight')
+  cfg.estimatedWeightBySet = [5, 6]
+  expect(sideEstimate(cfg, 0, 'left')).toBe(0)
+  expect(sideEstimate(cfg, 0, 'right')).toBe(12.5)
+  expect(sideEstimate(cfg, 1, 'right')).toBeNull()
+  delete cfg.estimatedWeightBySetAndSide
+  expect(sideEstimate(cfg, 1, 'right')).toBe(6)
+  for (const invalid of [[pairs[0]], [null, pairs[1]], ...[{ left: 5 }, { left: -1, right: 2 },
+    { left: '5', right: 2 }, { left: 1, right: 2, other: 3 }].map(p => [p, pairs[1]])]) {
+    ex.estimatedWeightBySetAndSide = invalid
+    expect(buildPlanBundle(state).routines[0].ex[0]).not.toHaveProperty('estimatedWeightBySetAndSide')
+  }
+  ex.estimatedWeightBySetAndSide = pairs
+  ex.side = false
+  expect(buildPlanBundle(state).routines[0].ex[0]).not.toHaveProperty('estimatedWeightBySetAndSide')
 })
 
 it('round trips optional load estimates without turning them into logged loads', () => {
