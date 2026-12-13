@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, Fragment } from 'react'
+import { hasBothSides } from '../lib/history.js'
 import { sideEstimate } from '../lib/plan-share.js'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
@@ -190,6 +191,14 @@ function ExerciseBlock({ entryIdx, sid, heading = 'h2', headingId = null, menuBu
   const exerciseMediaLabel = t('Open video and instructions for {0}', displayName)
   const openExerciseDetails = () => exerciseDetailSheet(ex, { hideAddToPlan: true })
   const perSide = isPerSide(cfg) && !cardio && !timed
+  const nextIndex = entry.sets.findIndex(s => !projectSideSet(s).done)
+  const sideBests = { left: 0, right: 0 }
+  if (perSide) for (const w of S.workouts) for (const e of w.entries) {
+    if (e.id !== entry.id) continue
+    for (const set of e.sets) for (const key of ['left', 'right']) {
+      if (set[key]?.done && set[key].w > sideBests[key]) sideBests[key] = set[key].w
+    }
+  }
   const gridClass = (col3 ? ' eff3' : '') + (perSide ? ' per-side' : '') + (!col2 ? ' no-col2' : '') + (timed ? ' timed' : '')
   const headClass = 'sethead' + gridClass
   const effortHeader = col3 && <span className="eff-sp">
@@ -245,10 +254,21 @@ function ExerciseBlock({ entryIdx, sid, heading = 'h2', headingId = null, menuBu
       {cardio && <span className="tag acc"><Icon name="figureRun" />{t('Cardio')}</span>}
       {/* You log the total; this is the split, so the set in front of you is unambiguous
           without the rep count having to mean two different things (issue #31). */}
-      {!cardio && !timed && perSide && <span className="tag acc nocap"><Icon name="shuffle" />{t('{0} per side', fmtNum(sideReps(entry.sets.find(s => !projectSideSet(s).done)?.r ?? entry.sets[0]?.r)))}</span>}
-      {best > 0 && <span className="tag nocap">{t('Best:')} {fmtNum(best)} {S.unit}</span>}
+      {!cardio && !timed && perSide && <span className="tag acc nocap"><Icon name="shuffle" />{t('{0} per side', fmtNum(sideReps(repTargetForSet(Math.max(0, nextIndex)))))}</span>}
+      {perSide && ['left', 'right'].map(key => sideBests[key] > 0 && <span key={key} className="tag nocap">
+        {t('Best:')} {sideLabel(key).marker} {fmtNum(sideBests[key])} {S.unit}
+      </span>)}
+      {!perSide && best > 0 && <span className="tag nocap">{t('Best:')} {fmtNum(best)} {S.unit}</span>}
     </div>
-    {last && <div className="small dim" style={{ marginBottom: 4 }}>{t('Last time')} ({fmtDate(last.d)}): {last.sets.map(s => setLabel(entry.id, s, last.target)).join(', ')}</div>}
+    {last && (last.sets.every(hasBothSides) ? <div className="last-sides small tnum">
+      <div className="muted">{t('Last time')} · {fmtDate(last.d)} · {S.unit}</div>
+      <table>
+        <thead><tr><th>#</th>{['left', 'right'].map(side => <th key={side}>{sideLabel(side).name}</th>)}</tr></thead>
+        <tbody>{last.sets.map((set, i) => <tr key={i}><th scope="row">{i + 1}</th>
+          {['left', 'right'].map(side => <td key={side}>{setLabel(entry.id, set[side], last.target)}</td>)}
+        </tr>)}</tbody>
+      </table>
+    </div> : <div className="small dim" style={{ marginBottom: 4 }}>{t('Last time')} ({fmtDate(last.d)}): {last.sets.map(s => setLabel(entry.id, s, last.target)).join(', ')}</div>)}
     {plan && plan.why && plan.kind !== 'off' && <div className={'progline' + (plan.kind === 'deload' ? ' warn' : '')}>
       <Icon name={plan.kind === 'up' ? 'arrowUp' : plan.kind === 'deload' ? 'arrowDown' : 'lightbulb'} />
       <span>{t(...plan.why)}</span>

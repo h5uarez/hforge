@@ -205,6 +205,8 @@ describe('workout history hints and TopWeight defaults', () => {
 
 describe('setLabel', () => {
   it('describes each mode in its own terms', () => {
+    const pair = { left: { w: 20, r: 8, rir: 2, done: true }, right: { w: 22.5, r: 7, rpe: 9, done: true } }
+    expect(setLabel(LIFT, pair, { side: true })).toMatch(/^[LI] 20×8 \(RIR 2\) · [RD] 22.5×7 \(RPE 9\)$/)
     expect(setLabel(LIFT, { w: 60, r: 10 })).toBe('60×10')
     expect(setLabel(CARDIO, { min: 20, speed: 9 })).toBe('20 min @ 9 km/h')
     expect(setLabel(LIFT, { sec: 45, w: 0 }, { mode: 'time' })).toBe('0:45')

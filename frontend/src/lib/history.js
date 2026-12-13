@@ -1,7 +1,7 @@
 // Pure helpers over the state object S (ported 1:1 from the vanilla app).
 import { todayISO, isoOf, weekKey, fmtNum } from './format.js'
 import { EXIDX, isCardio, isBodyweightEq } from './exercises.js'
-import { t } from './i18n.js'
+import { t, sideLabel } from './i18n.js'
 
 // Notes are optional context, not part of exercise calculations. Keep the unbounded helper
 // available to editors that need to retain a draft, and use normalizeNote at persistence
@@ -222,15 +222,16 @@ const effortTail = s => {
 // One-line summary of a logged set. `cfg` carries the mode when the caller has it (a routine
 // entry or a workout entry); passing an id alone keeps the old body-part behaviour.
 export function setLabel(id, s, cfg) {
-  s = projectSideSet(s)
+  if (hasBothSides(s)) {
+    return ['left', 'right'].map(side => sideLabel(side).marker + ' ' + setLabel(id, s[side], cfg)).join(' · ')
+  }
   const c = cfg || { id }
   const mode = modeOf(c)
   if (mode === 'cardio') return `${s.min || 0} min @ ${fmtNum(s.speed || 0)} km/h`
   if (mode === 'time') return fmtSec(s.sec) + (s.w > 0 ? ` · ${fmtNum(s.w)}` : '')
   // Bodyweight reads as what you did — "12", or "+10 × 12" once there is a belt involved —
   // rather than "0×12", which says a set was performed with no weight and means nothing.
-  // A per-side set needs no mark here: the number logged is the total, the same as every
-  // other set in the app.
+  // Old records without left/right only have the total. Never invent a split.
   const reps = s.r || 0
   if (isBw({ ...c, id: c.id ?? id })) {
     const load = s.w > 0 ? `+${fmtNum(s.w)} × ` : ''
