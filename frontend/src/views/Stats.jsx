@@ -6,7 +6,7 @@ import { lastBW, streakWeeks, setLabel, modeOf, effortOf } from '../lib/history.
 import { fmtNum, fmtDate, fmtVol, todayISO, weekKey } from '../lib/format.js'
 import { t, sideLabel } from '../lib/i18n.js'
 import { bwSheet, goalSheet, calendarSheet, workoutDetailSheet, WorkoutRow, bwDeltaColor } from '../sheets.jsx'
-import LineChart from '../components/LineChart.jsx'
+import ProgressChart from '../components/ProgressChart.jsx'
 import Heatmap from '../components/Heatmap.jsx'
 import Icon from '../components/Icon.jsx'
 import BodyMap, { BodyMapLegend } from '../components/BodyMap.jsx'
@@ -160,7 +160,7 @@ function EffortCard({ S }) {
       </div>}
       {pts.length > 1 && <>
         <h4 className="sec" style={{ marginTop: 12 }}>{t('Week by week')}</h4>
-        <div className="chart"><LineChart key={win} points={pts} h={140} unit={hd} color="var(--yellow)" invert={kind === 'rir'} /></div>
+        <div className="chart"><ProgressChart key={win} points={pts} h={140} unit={hd} color="var(--yellow)" invert={kind === 'rir'} /></div>
       </>}
       <h4 className="sec" style={{ marginTop: 12 }}>{t('Where the sets land')}</h4>
       {hist.map(b => <div key={b.rir} className="mrow effort">
@@ -292,7 +292,7 @@ export default function Stats() {
         </div>
         <Segmented className="seg-range" value={range} onChange={setRange}
           options={[{ value: 30, label: '1M' }, { value: 90, label: '3M' }, { value: 365, label: '1Y' }, { value: 0, label: t('All') }]} />
-        <div className="chart"><LineChart key={range} points={bwPts} h={160} unit={S.unit} goal={S.targetW} /></div>
+        <div className="chart"><ProgressChart key={range} points={bwPts} h={160} unit={S.unit} goal={S.targetW} /></div>
       </div>
 
       <div className="card exercise-progress">
@@ -317,8 +317,8 @@ export default function Stats() {
           </div>}
           <div className="chart">
             {onEff
-              ? <LineChart points={effPts} h={150} unit={hd} color="var(--yellow)" invert={kind === 'rir'} />
-              : <LineChart points={onE1 ? e1Pts.map(p => ({ ...p, note: weighted ? t('Added') + ' +' + fmtNum(p.estimatedAdded) + ' ' + S.unit : fmtNum(p.w) + ' × ' + p.r })) : topPts} h={150} unit={exUnit} color="var(--blue)" />}
+              ? <ProgressChart points={effPts} h={150} unit={hd} color="var(--yellow)" invert={kind === 'rir'} />
+              : <ProgressChart points={onE1 ? e1Pts.map(p => ({ ...p, note: weighted ? t('Added') + ' +' + fmtNum(p.estimatedAdded) + ' ' + S.unit : fmtNum(p.w) + ' × ' + p.r })) : topPts} h={150} unit={exUnit} color="var(--blue)" />}
           </div>
           <div className="small muted ex-note">
             {onE1 && weighted ? t('Estimated total 1RM') : onEff ? t('Average effort per workout') : curCardio ? t('Top speed per workout') : curTimed ? t('Longest hold per workout') : weighted ? t('Added load') : t('Best set weight per workout')}

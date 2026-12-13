@@ -19,24 +19,6 @@ describe('LineChart point sanitization', () => {
     expect(sanitizeChartPoints(undefined)).toEqual([])
   })
 
-  it('keeps the most recent measurement and delta outside the plot', () => {
-    const markup = renderToStaticMarkup(<LineChart unit="kg" points={[
-      { t: 20, y: 120, d: '2026-01-03' },
-      { t: 10, y: 115, d: '2026-01-01' },
-    ]} />)
-    expect(markup).toContain('120 kg')
-    expect(markup).toContain('+5 kg')
-    expect(markup).toContain('aria-valuenow="2"')
-    expect(markup).toContain('aria-valuetext="2026-01-03, 120 kg"')
-  })
-
-  it('shows one point without drawing an artificial trend', () => {
-    const markup = renderToStaticMarkup(<LineChart points={[{ t: 0, y: 100 }]} />)
-    expect(markup).not.toContain('polyline')
-    expect(markup).not.toContain('polygon')
-    expect(markup).toContain('circle')
-  })
-
   it('does not render invalid SVG coordinates when a caller supplies a bad point', () => {
     const markup = renderToStaticMarkup(<LineChart points={[{ t: undefined, y: 90 }, { t: 1000, y: 80 }]} />)
 

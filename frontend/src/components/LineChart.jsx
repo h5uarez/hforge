@@ -1,111 +1,149 @@
-import { useId, useRef, useState } from 'react'
-import { fmtNum, fmtDate, isoOf } from '../lib/format.js'
-import { t, dateLocale } from '../lib/i18n.js'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { fmtNum, fmtDate, MONTHS, isoOf } from '../lib/format.js'
+import { t } from '../lib/i18n.js'
 
-const W = 340
+const W = 340   // viewBox width; the svg stretches to its container, height comes from `h`
 
 export function sanitizeChartPoints(points) {
   return (Array.isArray(points) ? points : [])
-    .filter(p => p && Number.isFinite(p.t) && Number.isFinite(p.y))
-    .map(p => ({ ...p, m: Number.isFinite(p.m) ? p.m : null }))
-    .sort((a, b) => a.t - b.t)
+    .filter(point => point && Number.isFinite(point.t) && Number.isFinite(point.y))
+    .map(point => ({ ...point, m: Number.isFinite(point.m) ? point.m : null }))
 }
 
-export default function LineChart({ points, h = 150, unit = '', color = 'var(--chart-series)', axes = true, goal = null, invert = false, compact = false }) {
+// points: [{ t: ms, y: num, d?: iso, m?: 0..1, note?: str }] sorted by t.
+//   m    marks the point — a second reading carried by the same dot (bigger and more solid =
+//        more of it). Used for effort on the weight curve, where the two belong on one line:
+//        the same weight with less left in the tank is not the same session.
+//   note extra text for that point's tooltip.
+// opts: { h, unit, color, axes, goal, invert }
+//   invert flips the y axis, for a scale that counts down as it gets harder (RIR). Without it
+//   a curve of reps-in-reserve reads upside down, with the hardest sets at the floor.
+//   color defaults to the dedicated per-mode series token (never --acc: the curve
+//   keeps one fixed reading on every palette; goal/effort callers pass --yellow
+//   explicitly and are untouched).
+export default function LineChart({ points, h = 150, unit = '', color = 'var(--chart-series)', axes = true, goal = null, invert = false }) {
   const svgRef = useRef(null)
-  const gid = useId()
-  const [index, setIndex] = useState(null)
-  const pts = sanitizeChartPoints(points)
-  if (!pts.length) return <div className="empty small">{t('No data yet')}</div>
-  const left = axes ? 42 : 8, right = W - 12, bottom = h - (axes ? 24 : 8)
-  const last = pts.at(-1), start = pts[0].t, end = last.t
+  const wrapRef = useRef(null)
+  const tipRef = useRef(null)
+  const [hover, setHover] = useState(null)   // { x, y, iso, v }
+
+  // The tooltip is placed after layout, from its measured size, because the chart
+  // lives in an overflow-clipped box: a fixed half-width offset (what this used to
+  // do) hangs the label off the edge on the first and last point, and the clip then
+  // eats it. Reading offsetWidth here also covers translated labels, which are not
+  // all the same length. Writing straight to the node's style keeps this off the
+  // render path — hover fires on every mouse move.
+  useLayoutEffect(() => {
+    const tip = tipRef.current, wrap = wrapRef.current
+    if (!hover || !tip || !wrap) return
+    const cw = wrap.clientWidth, ch = wrap.clientHeight
+    const tw = tip.offsetWidth, th = tip.offsetHeight
+    const M = 4                                   // breathing room against the clip
+    const cx = hover.x / W * cw, cy = hover.y / h * ch
+    tip.style.left = Math.max(M, Math.min(cw - tw - M, cx - tw / 2)) + 'px'
+    // Parked at the top, but dropped below the point when the point sits high
+    // enough that the label would cover the very value it is reporting.
+    tip.style.top = (cy < th + 14 ? Math.min(ch - th - M, cy + 14) : M) + 'px'
+  })
+
+  const safePoints = sanitizeChartPoints(points)
+  if (safePoints.length === 0) return <div className="empty small">{t('No data yet')}</div>
+  const H = h
+  const P = { l: axes ? 34 : 8, r: 12, t: 10, b: axes ? 22 : 8 }
+  const single = safePoints.length === 1
+  const pts = single ? [safePoints[0], safePoints[0]] : safePoints
   const ys = pts.map(p => p.y)
-  if (Number.isFinite(goal)) ys.push(goal)
-  const low = Math.min(...ys), high = Math.max(...ys)
-  // Give small changes some context, especially with rounded load estimates.
-  const pad = Math.max(0.5, (high - low) * 0.12, Math.abs(high) * 0.015 - (high - low) / 2)
-  const min = low >= 0 ? Math.max(0, low - pad) : low - pad, max = high + pad
-  const X = time => left + (end === start ? 0.5 : (time - start) / (end - start)) * (right - left)
-  const Y = y => 12 + (invert ? y - min : max - y) / (max - min) * (bottom - 12)
-  const grid = []
+  let ymin = Math.min(...ys), ymax = Math.max(...ys)
+  if (goal != null && isFinite(goal)) { ymin = Math.min(ymin, goal); ymax = Math.max(ymax, goal) }
+  if (ymin === ymax) { ymin -= 1; ymax += 1 }
+  const pad = (ymax - ymin) * 0.12; ymin -= pad; ymax += pad
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t || t0 + 1
+  const X = t => (t1 === t0 ? (P.l + W - P.r) / 2 : P.l + (t - t0) / (t1 - t0) * (W - P.l - P.r))
+  const Y = y => {
+    const f = (y - ymin) / (ymax - ymin)
+    return P.t + (invert ? f : 1 - f) * (H - P.t - P.b)
+  }
+
+  const gridlines = []
   if (axes) {
-    const raw = (max - min) / 4
-    const base = 10 ** Math.floor(Math.log10(raw))
-    const step = Math.max(0.1, ((raw < 1 ? [1, 2, 5, 10] : [1, 2, 2.5, 5, 10]).find(m => raw <= m * base) || 10) * base)
-    for (let i = 0; i < 6; i++) {
-      const v = (Math.ceil(min / step) + i) * step
-      if (v > max + 1e-9) break
-      grid.push(<g key={i}>
-        <line x1={left} y1={Y(v)} x2={right} y2={Y(v)} stroke="var(--sep-op)" strokeDasharray="2 4" />
-        <text x={left - 6} y={Y(v) + 4} textAnchor="end" fontSize="11" fill="var(--label-2)">{fmtNum(v)}</text>
+    const range = ymax - ymin, raw = range / 3
+    const pow = Math.pow(10, Math.floor(Math.log10(raw)))
+    let step = 10 * pow
+    for (const m of [1, 2, 2.5, 5, 10]) if (raw <= m * pow) { step = m * pow; break }
+    for (let v = Math.ceil(ymin / step) * step; v <= ymax + 1e-9; v += step) {
+      const y = Y(v)
+      gridlines.push(<g key={'y' + v}>
+        <line x1={P.l} y1={y} x2={W - P.r} y2={y} stroke="var(--sep-op)" strokeWidth="1" strokeDasharray="2 4" />
+        <text x={P.l - 5} y={y + 3.5} textAnchor="end" fontSize="9.5" fill="var(--label-2)">{fmtNum(v)}</text>
       </g>)
     }
-    const dated = time => new Date(time).toLocaleDateString(dateLocale(),
-      end - start >= 300 * 86400000 ? { month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short' })
-    const labels = [...new Set([dated(start), dated((start + end) / 2), dated(end)])]
-    labels.forEach((label, i) => {
-      const f = labels.length === 1 ? 0.5 : i / (labels.length - 1)
-      grid.push(<text key={label} x={left + f * (right - left)} y={h - 6}
-        textAnchor={f === 0 ? 'start' : f === 1 ? 'end' : 'middle'}
-        fontSize="11" fill="var(--label-2)">{label}</text>)
+    const d0 = new Date(t0), d1 = new Date(t1)
+    const ticks = []
+    let m = new Date(d0.getFullYear(), d0.getMonth() + 1, 1)
+    while (m <= d1) { ticks.push({ t: +m, txt: t(MONTHS[m.getMonth()]) }); m = new Date(m.getFullYear(), m.getMonth() + 1, 1) }
+    if (ticks.length === 0 && !single) {
+      for (let i = 0; i <= 2; i++) {
+        const tv = t0 + (t1 - t0) * i / 2, dd = new Date(tv)
+        ticks.push({ t: tv, txt: dd.getDate() + ' ' + t(MONTHS[dd.getMonth()]), anchor: i === 0 ? 'start' : i === 2 ? 'end' : 'middle' })
+      }
+    }
+    const every = Math.max(1, Math.ceil(ticks.length / 7))
+    ticks.forEach((tk, i) => {
+      if (i % every) return
+      const x = X(tk.t)
+      gridlines.push(<g key={'x' + i}>
+        <line x1={x} y1={P.t} x2={x} y2={H - P.b} stroke="var(--sep-op)" strokeWidth="1" strokeDasharray="2 4" />
+        <text x={x} y={H - 7} textAnchor={tk.anchor || 'middle'} fontSize="9.5" fill="var(--label-2)">{tk.txt}</text>
+      </g>)
     })
   }
+
   const poly = pts.map(p => X(p.t).toFixed(1) + ',' + Y(p.y).toFixed(1)).join(' ')
-  const active = Math.min(index ?? pts.length - 1, pts.length - 1)
-  const point = pts[active]
-  const day = point.d || isoOf(new Date(point.t))
-  const value = fmtNum(point.y) + (unit ? ' ' + unit : '')
-  const delta = active > 0 ? Math.round((point.y - pts[active - 1].y) * 10) / 10 : null
+  const last = pts[pts.length - 1]
+  const gid = 'g' + Math.round(t0 % 1e7) + '_' + H
+  const hoverPts = (single ? [safePoints[0]] : safePoints).map(p => ({ x: X(p.t), y: Y(p.y), iso: p.d || isoOf(new Date(p.t)), v: p.y, note: p.note }))
+  const marked = safePoints.some(p => p.m != null)
+
   const onMove = e => {
     const c = e.touches ? e.touches[0] : e
-    if (!c || !svgRef.current) return
+    if (!c || c.clientX === undefined) return
     const r = svgRef.current.getBoundingClientRect()
-    const vx = (c.clientX - r.left) / (r.width || W) * W
-    const vy = (c.clientY - r.top) / (r.height || h) * h
-    let best = 0
-    pts.forEach((p, i) => {
-      const dx = Math.abs(X(p.t) - vx), prev = Math.abs(X(pts[best].t) - vx)
-      if (dx < prev || (dx === prev && Math.abs(Y(p.y) - vy) < Math.abs(Y(pts[best].y) - vy))) best = i
-    })
-    setIndex(best)
+    const w = r.width || W
+    const vx = (c.clientX - r.left) / w * W
+    let best = hoverPts[0]
+    hoverPts.forEach(p => { if (Math.abs(p.x - vx) < Math.abs(best.x - vx)) best = p })
+    setHover(best)
   }
-  const onKey = e => {
-    const next = { ArrowLeft: active - 1, ArrowRight: active + 1, Home: 0, End: pts.length - 1 }
-    if (e.key === 'Escape') setIndex(null)
-    if (!Object.hasOwn(next, e.key)) return
-    e.preventDefault()
-    setIndex(Math.max(0, Math.min(pts.length - 1, next[e.key])))
-  }
-  return <div className="chart-i">
-    {compact && index != null && <span className="chart-chip small tnum">{fmtDate(day)} · {value}</span>}
-    {axes && !compact && <div className="chart-reading tnum">
-      <div><b>{value}</b><span>{fmtDate(day)} · {day.slice(0, 4)}</span></div>
-      <div>{delta != null && <span>{delta > 0 ? '+' : ''}{fmtNum(delta)} {unit} {t('vs previous')}</span>}
-        {point.note && <span>{point.note}</span>}</div>
-    </div>}
-    <svg ref={svgRef} role="slider" aria-label={t('Session on chart')} tabIndex={0}
-      aria-valuemin={1} aria-valuemax={pts.length} aria-valuenow={active + 1}
-      aria-valuetext={[day, value, point.note].filter(Boolean).join(', ')}
-      onBlur={() => setIndex(null)} onKeyDown={onKey} onMouseMove={onMove} onMouseDown={onMove} onMouseLeave={() => setIndex(null)}
-      onTouchStart={onMove} onTouchMove={onMove} onTouchCancel={() => setIndex(null)}
-      viewBox={'0 0 ' + W + ' ' + h} preserveAspectRatio="none" style={{ aspectRatio: W / h }}>
-      <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stopColor={color} stopOpacity=".16" />
-        <stop offset="1" stopColor={color} stopOpacity="0" />
-      </linearGradient></defs>
-      {grid}
-      {Number.isFinite(goal) && <>
-        <line x1={left} y1={Y(goal)} x2={right} y2={Y(goal)} stroke="var(--yellow)" strokeWidth="1.6" strokeDasharray="7 4" />
-        <text x={right - 2} y={Y(goal) - 5} textAnchor="end" fontSize="11" fill="var(--yellow)">{fmtNum(goal)}</text>
-      </>}
-      {pts.length > 1 && <>
-        <polygon points={left + ',' + bottom + ' ' + poly + ' ' + right + ',' + bottom} fill={'url(#' + gid + ')'} />
-        <polyline points={poly} fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
-      </>}
-      {pts.length <= 18 && pts.map((p, i) => i !== active &&
-        <circle key={i} cx={X(p.t)} cy={Y(p.y)} r="3" fill={color} stroke="var(--bg)" strokeWidth="1" />)}
-      {index != null && <line x1={X(point.t)} x2={X(point.t)} y1={12} y2={bottom} stroke="var(--label-3)" strokeDasharray="3 3" />}
-      <circle cx={X(point.t)} cy={Y(point.y)} r="5" fill={color} stroke="var(--bg)" strokeWidth="2" />
-    </svg>
-  </div>
+
+  return (
+    <div className="chart-i" ref={wrapRef}
+      onMouseMove={onMove} onMouseDown={onMove}
+      onMouseLeave={() => setHover(null)}
+      onTouchStart={onMove} onTouchMove={onMove}>
+      <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ aspectRatio: `${W}/${H}` }}>
+        <defs><linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={color} stopOpacity=".28" />
+          <stop offset="1" stopColor={color} stopOpacity="0" />
+        </linearGradient></defs>
+        {gridlines}
+        {goal != null && isFinite(goal) && <>
+          <line x1={P.l} y1={Y(goal)} x2={W - P.r} y2={Y(goal)} stroke="var(--yellow)" strokeWidth="1.6" strokeDasharray="7 4" />
+          <text x={W - P.r - 2} y={Y(goal) - 5} textAnchor="end" fontSize="9.5" fontWeight="700" fill="var(--yellow)">{fmtNum(goal)}</text>
+        </>}
+        <polygon points={`${P.l},${H - P.b} ${poly} ${X(last.t).toFixed(1)},${H - P.b}`} fill={`url(#${gid})`} />
+        <polyline points={poly} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+        {marked && pts.map((p, i) => (p.m == null ? null :
+          <circle key={'m' + i} cx={X(p.t)} cy={Y(p.y)} r={2.4 + p.m * 3} fill={color} opacity={0.3 + p.m * 0.7} />))}
+        <circle cx={X(last.t)} cy={Y(last.y)} r="4" fill={color} />
+        {hover && <g>
+          <line className="cvl" x1={hover.x} y1={P.t} x2={hover.x} y2={H - P.b} stroke="var(--label-3)" strokeWidth="1" strokeDasharray="3 3" />
+          <line className="chl" x1={P.l} y1={hover.y} x2={W - P.r} y2={hover.y} stroke="var(--label-3)" strokeWidth="1" strokeDasharray="3 3" />
+          <circle cx={hover.x} cy={hover.y} r="5" fill={color} stroke="var(--bg)" strokeWidth="2" />
+        </g>}
+      </svg>
+      {hover && <div className="ctip" ref={tipRef}>
+        {fmtDate(hover.iso, true)} · {fmtNum(hover.v)}{unit ? ' ' + unit : ''}{hover.note ? ' · ' + hover.note : ''}
+      </div>}
+    </div>
+  )
 }

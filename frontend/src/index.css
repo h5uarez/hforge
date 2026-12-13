@@ -1716,7 +1716,15 @@ body.kb-open #tabbar{translate:0 calc(100% + 24px);opacity:0;visibility:hidden;p
 .chart svg{display:block;width:100%;max-width:100%;height:auto}
 .chart-i{position:relative;touch-action:pan-y;width:100%;min-width:0;max-width:100%}
 .card,.sect-b{min-width:0}
-.chart-chip{position:absolute;top:3px;left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;background:var(--surface-2);border-radius:8px;padding:4px 8px}
+/* left/top are written by LineChart after measuring the label, so it can never be
+   pushed under the `.chart` clip at either edge — hence no offset here. */
+.ctip{
+  position:absolute;left:0;top:0;background:var(--surface-2);
+  border-radius:8px;padding:4px 10px;font-size:12px;font-weight:500;white-space:nowrap;
+  max-width:calc(100% - 8px);overflow:hidden;text-overflow:ellipsis;
+  pointer-events:none;box-shadow:0 6px 18px -4px rgba(0,0,0,.4);
+}
+
 .chart-reading{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:54px;padding:4px 0 8px}
 .chart-reading>div{display:grid;min-width:0;gap:2px;overflow-wrap:anywhere}
 .chart-reading>div+div{text-align:right}
