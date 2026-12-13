@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, Fragment } from 'react'
+import { sideEstimate } from '../lib/plan-share.js'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
@@ -83,9 +84,12 @@ function ExerciseBlock({ entryIdx, sid, heading = 'h2', headingId = null, menuBu
   // config brings it back, now labelled as the addition it is.
   const cfg = { ...(entry.target || {}), id: entry.id }
   const bw = !cardio && isBw(cfg)
-  const added = bw && entry.sets.some(s => {
+  const added = bw && entry.sets.some((s, i) => {
     const p = projectSideSet(s)
-    return cfg.estimatedWeightBySet?.some(w => w > 0) || p.w > 0 || s.left?.w > 0 || s.right?.w > 0
+    const hinted = isPerSide(cfg)
+      ? sideEstimate(cfg, i, 'left') > 0 || sideEstimate(cfg, i, 'right') > 0
+      : cfg.estimatedWeightBySet?.[i] > 0
+    return hinted || p.w > 0 || s.left?.w > 0 || s.right?.w > 0
   })
   const loadCol = { f: 'w', step: 2.5, dec: true, hd: bw ? t('Added ({0})', S.unit) : t('Weight ({0})', S.unit) }
   // The reps column is the total in every mode, unilateral included — the stepper walks in
@@ -163,7 +167,7 @@ function ExerciseBlock({ entryIdx, sid, heading = 'h2', headingId = null, menuBu
     const pending = !s[side]?.done
     const edited = historyEdited.current.has(historyKey(i, col.f, side))
     const repPlaceholder = col.f === 'r' && pending ? fmtNum(sideReps(repTargetForSet(i))) : undefined
-    const estimate = col.f === 'w' && pending && !edited ? cfg.estimatedWeightBySet?.[i] : undefined
+    const estimate = col.f === 'w' && pending && !edited ? sideEstimate(cfg, i, side) : undefined
     const placeholder = col.eff ? effortProps.placeholder : repPlaceholder ?? (estimate == null ? undefined : fmtNum(estimate))
     const sideText = sideLabel(side)
     const value = (col.f === 'r' && pending && !edited) || (estimate != null && !s[side][col.f]) ? '' : historyInputValue(s[side][col.f])

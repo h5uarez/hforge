@@ -1008,6 +1008,9 @@ function ExConfig({ ex, existing, onSave: commitConfig, onDelete, close, routine
     if (selectedId === ex.id && mode === modeOf({ ...c, id: ex.id }) && c.estimatedWeightBySet?.length >= sets) {
       flags.estimatedWeightBySet = c.estimatedWeightBySet.slice(0, sets)
     }
+    if (selectedId === ex.id && mode === 'reps' && perSide && isPerSide(c) && c.estimatedWeightBySetAndSide?.length >= sets) {
+      flags.estimatedWeightBySetAndSide = c.estimatedWeightBySetAndSide.slice(0, sets)
+    }
     if (bw !== isBodyweightEq(ex.id)) flags.bodyweight = bw
     if (cardio) onSave({ sets, min: Math.max(1, Math.round(c.min) || 20), speed: Math.max(0, c.speed || 8), ...planNoteField })
     else if (mode === 'time') onSave({ sets, mode: 'time', sec: timedSeconds, weight: clampConfiguredWeight(c.weight, st.unit), ...flags, ...prog, ...planNoteField })

@@ -23,6 +23,13 @@ const cleanCustom = c => ({
 const PLAN_FMT = 1
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]   // Mon-first, matching the Plan screen
 
+// An explicit null leaves that side blank, even with a legacy shared hint.
+export function sideEstimate(cfg, index, side) {
+  if (!isPerSide(cfg)) return undefined
+  const pair = cfg.estimatedWeightBySetAndSide?.[index]
+  return pair ? pair[side] : cfg.estimatedWeightBySet?.[index]
+}
+
 // Keep only the meaningful config fields, so the file stays small and readable.
 export function cleanEx(e, resolveId = canonicalExerciseId) {
   const id = resolveId(e.id)
@@ -56,6 +63,12 @@ export function cleanEx(e, resolveId = canonicalExerciseId) {
   if (e.bodyweight != null && e.bodyweight !== isBodyweightEq(id)) o.bodyweight = e.bodyweight
   // Only on reps work — `side` counts reps, and a timed hold has none to split.
   if (e.side && mode !== 'time' && mode !== 'cardio') o.side = true
+  const pairs = e.estimatedWeightBySetAndSide
+  const validLoad = w => w === null || (Number.isFinite(w) && w >= 0)
+  if (mode === 'reps' && e.side === true && Array.isArray(pairs) && pairs.length === e.sets
+    && pairs.every(p => p && Object.keys(p).length === 2 && validLoad(p.left) && validLoad(p.right))) {
+    o.estimatedWeightBySetAndSide = pairs.map(({ left, right }) => ({ left, right }))
+  }
   // Progression settings travel with the plan — a shared Greyskull routine that arrives
   // without its rule is just a list of weights.
   if (e.prog) o.prog = e.prog
